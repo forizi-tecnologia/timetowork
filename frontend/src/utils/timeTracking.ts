@@ -1,0 +1,254 @@
+import type { TimeFormat } from '@/hooks/usePreferences';
+
+export type WorkEventKey = 'start' | 'lunch' | 'return' | 'end';
+
+export interface WorkDayEvents {
+  start: string | null;
+  lunch: string | null;
+  return: string | null;
+  end: string | null;
+}
+
+export interface LocalTimeOffEntry {
+  id: string;
+  start: string;
+  end: string;
+  reason?: string;
+}
+
+export const WORK_EVENT_ORDER: WorkEventKey[] = ['start', 'lunch', 'return', 'end'];
+export const DEFAULT_EXPECTED_DAILY_MINUTES = 480;
+export const DEFAULT_MIN_LUNCH_MINUTES = 60;
+export const EMPTY_TIME_DISPLAY = '--:--';
+
+const MINUTES_PER_HOUR = 60;
+const MINUTES_PER_DAY = 1440;
+const NOON_HOUR = 12;
+const MAX_HOUR_24 = 23;
+const MAX_MINUTE = 59;
+const HHMM_REGEX = /^\d{2}:\d{2}$/;
+
+export function getTodayWorkDate(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function localHHMMToIso(workDate: string, hhmm: string): string {
+  const [year, month, day] = workDate.split('-').map(Number);
+  const [hour, minute] = hhmm.split(':').map(Number);
+  return new Date(year, month - 1, day, hour, minute, 0, 0).toISOString();
+}
+
+export function isoToLocalHHMM(iso: string | null): string | null {
+  if (!iso) return null;
+
+  const parsed = new Date(iso);
+
+  if (Number.isNaN(parsed.getTime())) return null;
+
+  return getCurrentTimeHHMM(parsed);
+}
+
+export function getCurrentTimeHHMM(date: Date = new Date()): string {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+export function toMinutes(time: string): number {
+  if (!time || !HHMM_REGEX.test(time)) return -1;
+
+  const [hourStr, minuteStr] = time.split(':');
+  const hours = Number(hourStr);
+  const minutes = Number(minuteStr);
+
+  if (
+    Number.isNaN(hours) ||
+    Number.isNaN(minutes) ||
+    hours < 0 ||
+    hours > MAX_HOUR_24 ||
+    minutes < 0 ||
+    minutes > MAX_MINUTE
+  )
+    return -1;
+
+  return hours * MINUTES_PER_HOUR + minutes;
+}
+
+export function formatMinutesToHHMM(totalMinutes: number): string {
+  const normalized = ((totalMinutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  const hours = String(Math.floor(normalized / MINUTES_PER_HOUR)).padStart(2, '0');
+  const minutes = String(normalized % MINUTES_PER_HOUR).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+export function formatDisplayTime(hhmm: string | null, format: TimeFormat): string {
+  if (!hhmm) return EMPTY_TIME_DISPLAY;
+
+  const totalMinutes = toMinutes(hhmm);
+
+  if (totalMinutes === -1) return hhmm;
+
+  if (format === '24h') return hhmm;
+
+  const hours24 = Math.floor(totalMinutes / MINUTES_PER_HOUR);
+  const minutes = totalMinutes % MINUTES_PER_HOUR;
+  const period = hours24 >= NOON_HOUR ? 'PM' : 'AM';
+  const hours12 = hours24 % NOON_HOUR === 0 ? NOON_HOUR : hours24 % NOON_HOUR;
+
+  return `${String(hours12).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${period}`;
+}
+
+export function formatDuration(minutes: number): string {
+  if (minutes <= 0) return '0m';
+
+  const hrs = Math.floor(minutes / MINUTES_PER_HOUR);
+  const mins = minutes % MINUTES_PER_HOUR;
+
+  if (hrs === 0) return `${mins}m`;
+
+  if (mins === 0) return `${hrs}h`;
+
+  return `${hrs}h ${mins}m`;
+}
+
+export function getEventsToClear(events: WorkDayEvents, target: WorkEventKey): WorkEventKey[] {
+  const startIndex = WORK_EVENT_ORDER.indexOf(target);
+
+  if (startIndex === -1) return [];
+
+  return WORK_EVENT_ORDER.slice(startIndex).filter(key => events[key] !== null);
+}
+
+export function clearWorkEventAndFollowing(
+  events: WorkDayEvents,
+  target: WorkEventKey,
+): WorkDayEvents {
+  const startIndex = WORK_EVENT_ORDER.indexOf(target);
+
+  if (startIndex === -1) return events;
+
+  const updated: WorkDayEvents = { ...events };
+
+  for (const key of WORK_EVENT_ORDER.slice(startIndex))
+    updated[key] = null;
+
+  return updated;
+}
+
+export function validateWorkEvents(
+  events: WorkDayEvents,
+  minLunchMinutes: number = DEFAULT_MIN_LUNCH_MINUTES,
+): string | null {
+  const startMin = events.start ? toMinutes(events.start) : null;
+  const lunchMin = events.lunch ? toMinutes(events.lunch) : null;
+  const returnMin = events.return ? toMinutes(events.return) : null;
+  const endMin = events.end ? toMinutes(events.end) : null;
+
+  if (events.start && startMin === -1) return 'Start time must be a valid HH:MM time.';
+  if (events.lunch && lunchMin === -1) return 'Lunch time must be a valid HH:MM time.';
+  if (events.return && returnMin === -1) return 'Return time must be a valid HH:MM time.';
+  if (events.end && endMin === -1) return 'End time must be a valid HH:MM time.';
+
+  if (startMin !== null && lunchMin !== null && startMin >= lunchMin)
+    return 'Start time must be earlier than lunch time.';
+
+  if (startMin !== null && returnMin !== null && startMin >= returnMin)
+    return 'Start time must be earlier than return time.';
+
+  if (startMin !== null && endMin !== null && startMin >= endMin)
+    return 'Start time must be earlier than end time.';
+
+  if (lunchMin !== null && returnMin !== null) {
+    if (lunchMin >= returnMin)
+      return 'Lunch time must be earlier than return time.';
+
+    if (returnMin - lunchMin < minLunchMinutes)
+      return `Lunch duration must be at least ${formatDuration(minLunchMinutes)}.`;
+  }
+
+  if (lunchMin !== null && endMin !== null && lunchMin >= endMin)
+    return 'Lunch time must be earlier than end time.';
+
+  if (returnMin !== null && endMin !== null && returnMin >= endMin)
+    return 'Return time must be earlier than end time.';
+
+  return null;
+}
+
+export function validateTimeOffEntry(
+  candidate: { start: string; end: string },
+  events: WorkDayEvents,
+  existingEntries: LocalTimeOffEntry[],
+): string | null {
+  if (!candidate.start) return 'Time off start time is required.';
+  if (!candidate.end) return 'Time off end time is required.';
+
+  const startMin = toMinutes(candidate.start);
+  const endMin = toMinutes(candidate.end);
+
+  if (startMin === -1 || endMin === -1)
+    return 'Time off start and end times must be valid HH:MM times.';
+
+  if (startMin >= endMin)
+    return 'Time off start time must be earlier than end time.';
+
+  if (!events.start)
+    return 'Register your workday start time before adding time off.';
+
+  const workStartMin = toMinutes(events.start);
+
+  if (startMin < workStartMin)
+    return 'Time off must occur after workday start time.';
+
+  if (events.end && endMin > toMinutes(events.end))
+    return 'Time off must finish before workday end time.';
+
+  const lunchMin = events.lunch ? toMinutes(events.lunch) : null;
+  const returnMin = events.return ? toMinutes(events.return) : null;
+
+  if (lunchMin !== null && returnMin !== null) {
+    const overlapsLunch = startMin < returnMin && endMin > lunchMin;
+
+    if (overlapsLunch) return 'Time off cannot overlap with lunch break.';
+  } else if (lunchMin !== null && endMin > lunchMin)
+    return 'Morning time off must end before lunch time.';
+
+  for (const entry of existingEntries) {
+    const existingStart = toMinutes(entry.start);
+    const existingEnd = toMinutes(entry.end);
+
+    if (startMin < existingEnd && endMin > existingStart)
+      return 'Time off overlaps with an existing time off entry.';
+  }
+
+  return null;
+}
+
+export function calculateExpectedFinish(
+  events: WorkDayEvents,
+  timeOffs: LocalTimeOffEntry[],
+  expectedDailyMinutes: number = DEFAULT_EXPECTED_DAILY_MINUTES,
+  minLunchMinutes: number = DEFAULT_MIN_LUNCH_MINUTES,
+): string | null {
+  if (!events.start || !events.lunch || !events.return || events.end) return null;
+
+  const startMin = toMinutes(events.start);
+  const lunchMin = toMinutes(events.lunch);
+  const returnMin = toMinutes(events.return);
+
+  if (startMin === -1 || lunchMin === -1 || returnMin === -1) return null;
+
+  const lunchDuration = Math.max(minLunchMinutes, returnMin - lunchMin);
+  let totalTimeOff = 0;
+
+  for (const entry of timeOffs) {
+    const duration = toMinutes(entry.end) - toMinutes(entry.start);
+
+    if (duration > 0) totalTimeOff += duration;
+  }
+
+  return formatMinutesToHHMM(startMin + expectedDailyMinutes + lunchDuration + totalTimeOff);
+}

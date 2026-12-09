@@ -1,0 +1,215 @@
+import {
+  ChevronDown,
+  ChevronUp,
+  PauseCircle,
+  Play,
+  Plus,
+  Square,
+  Trash2,
+} from 'lucide-react';
+import { type FormEvent } from 'react';
+import { Button, Card, Input, TimeInput } from '@/components/ui';
+import type { TimeFormat } from '@/hooks/usePreferences';
+import {
+  formatDisplayTime,
+  formatDuration,
+  toMinutes,
+  type LocalTimeOffEntry,
+} from '@/utils/timeTracking';
+
+export interface TimeOffBarProps {
+  entries: LocalTimeOffEntry[];
+  summary: string;
+  activeTimer: boolean;
+  expanded: boolean;
+  locked: boolean;
+  submitting: boolean;
+  timeFormat: TimeFormat;
+  startInput: string;
+  endInput: string;
+  reasonInput: string;
+  draftDurationMinutes: number | null;
+  errorMessage: string;
+  onToggleTimer: () => void;
+  onToggleExpand: () => void;
+  onStartInputChange: (value: string) => void;
+  onEndInputChange: (value: string) => void;
+  onReasonInputChange: (value: string) => void;
+  onSubmitManual: (event: FormEvent) => void;
+  onRemoveEntry: (id: string) => void;
+}
+
+const EMPTY_DURATION_LABEL = '--';
+
+export function TimeOffBar({
+  entries,
+  summary,
+  activeTimer,
+  expanded,
+  locked,
+  submitting,
+  timeFormat,
+  startInput,
+  endInput,
+  reasonInput,
+  draftDurationMinutes,
+  errorMessage,
+  onToggleTimer,
+  onToggleExpand,
+  onStartInputChange,
+  onEndInputChange,
+  onReasonInputChange,
+  onSubmitManual,
+  onRemoveEntry,
+}: TimeOffBarProps) {
+  const timerVariant = activeTimer ? 'danger' : 'primary';
+  const timerLabel = activeTimer ? 'Stop' : 'Start';
+  const TimerIcon = activeTimer ? Square : Play;
+  const ExpandChevron = expanded ? ChevronUp : ChevronDown;
+  const durationLabel =
+    draftDurationMinutes !== null ? formatDuration(draftDurationMinutes) : EMPTY_DURATION_LABEL;
+  const actionDisabled = submitting || locked;
+  const hasEntries = entries.length > 0;
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+        <div className="flex items-center gap-3">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-obsidian-800 dark:text-sky-400">
+            <PauseCircle className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+            <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Time Off
+            </span>
+            <span className="text-sm text-slate-500 dark:text-slate-400">{summary}</span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Button
+            variant={timerVariant}
+            size="sm"
+            disabled={actionDisabled}
+            onClick={onToggleTimer}
+          >
+            <TimerIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{timerLabel}</span>
+          </Button>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={onToggleExpand}
+            aria-expanded={expanded}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Manual</span>
+            <ExpandChevron className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="space-y-4 border-t border-slate-100 px-5 py-4 dark:border-slate-800/80">
+          <form
+            onSubmit={onSubmitManual}
+            className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_1.2fr_auto] sm:items-end"
+          >
+            <TimeInput
+              label="Start time"
+              required
+              disabled={locked}
+              timeFormat={timeFormat}
+              value={startInput}
+              onChange={onStartInputChange}
+            />
+            <TimeInput
+              label="End time"
+              required
+              disabled={locked}
+              timeFormat={timeFormat}
+              value={endInput}
+              onChange={onEndInputChange}
+            />
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                Duration
+              </span>
+              <div
+                aria-label="Time off duration"
+                className="flex h-[38px] min-w-[84px] items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold tabular-nums text-slate-700 dark:border-slate-700/80 dark:bg-obsidian-950/70 dark:text-sky-400"
+              >
+                {durationLabel}
+              </div>
+            </div>
+            <Input
+              label="Reason"
+              type="text"
+              disabled={locked}
+              placeholder="Optional note"
+              value={reasonInput}
+              onChange={e => onReasonInputChange(e.target.value)}
+            />
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={locked}
+              loading={submitting}
+              className="w-full sm:w-auto"
+            >
+              Save time off
+            </Button>
+          </form>
+
+          {errorMessage && (
+            <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+              {errorMessage}
+            </p>
+          )}
+
+          {hasEntries && (
+            <ul className="divide-y divide-slate-100 rounded-lg border border-slate-100 bg-slate-50/60 dark:divide-slate-800 dark:border-slate-800 dark:bg-obsidian-950/60">
+              {entries.map(entry => {
+                const duration = toMinutes(entry.end) - toMinutes(entry.start);
+                const formattedRange = `${formatDisplayTime(entry.start, timeFormat)} – ${formatDisplayTime(entry.end, timeFormat)}`;
+
+                return (
+                  <li
+                    key={entry.id}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                      <span className="font-medium tabular-nums text-slate-900 dark:text-slate-100">
+                        {formattedRange}
+                      </span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {formatDuration(duration)}
+                      </span>
+                      {entry.reason && (
+                        <span className="text-slate-600 dark:text-slate-300">{entry.reason}</span>
+                      )}
+                    </div>
+
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={actionDisabled}
+                      onClick={() => onRemoveEntry(entry.id)}
+                      aria-label={`Remove time off ${entry.start} to ${entry.end}`}
+                    >
+                      <Trash2
+                        className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400"
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}

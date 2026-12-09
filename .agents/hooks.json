@@ -1,0 +1,34 @@
+{
+  "block-dangerous": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/block-dangerous.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "code-style-guard": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/code-style-guard.mjs",
+        "timeout": 30
+      }
+    ]
+  },
+  "doc-hint": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./hooks/doc-hint.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,154 @@
+import { ValidationError } from '../errors/AppError';
+
+export type WorkEventKey = 'start' | 'lunch' | 'return' | 'end';
+
+export const WORK_EVENT_ORDER: WorkEventKey[] = ['start', 'lunch', 'return', 'end'];
+export const DEFAULT_MIN_LUNCH_MINUTES = 60;
+export const DEFAULT_EXPECTED_DAILY_MINUTES = 480;
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function parseWorkDate(rawDate: string): Date {
+  if (!DATE_PATTERN.test(rawDate)) {
+    throw new ValidationError('Work date must be formatted as YYYY-MM-DD.');
+  }
+
+  const parsed = new Date(`${rawDate}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== rawDate) {
+    throw new ValidationError('Work date is not a valid calendar date.');
+  }
+
+  return parsed;
+}
+
+export function formatWorkDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function parseOptionalTimestamp(raw: string | null | undefined, fieldLabel: string): Date | null {
+  if (raw === null || raw === undefined) return null;
+
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new ValidationError(`${fieldLabel} must be a valid ISO timestamp.`);
+  }
+
+  return parsed;
+}
+
+export function parseRequiredTimestamp(raw: unknown, fieldLabel: string): Date {
+  if (typeof raw !== 'string' || raw.trim().length === 0) {
+    throw new ValidationError(`${fieldLabel} is required.`);
+  }
+
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new ValidationError(`${fieldLabel} must be a valid ISO timestamp.`);
+  }
+
+  return parsed;
+}
+
+export function isValidHHMM(value: string): boolean {
+  return HHMM_PATTERN.test(value);
+}
+
+export function formatMinutesLabel(minutes: number): string {
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60;
+    return hours === 1 ? '1 hour' : `${hours} hours`;
+  }
+  return `${minutes} minutes`;
+}
+
+export interface ChronologicalEvents {
+  startTime: Date | null;
+  lunchTime: Date | null;
+  returnTime: Date | null;
+  endTime: Date | null;
+}
+
+export function validateChronologicalEvents(
+  events: ChronologicalEvents,
+  minLunchMinutes: number = DEFAULT_MIN_LUNCH_MINUTES,
+): void {
+  const { startTime, lunchTime, returnTime, endTime } = events;
+
+  if (startTime && lunchTime && startTime.getTime() >= lunchTime.getTime()) {
+    throw new ValidationError('Start time must be earlier than lunch time.');
+  }
+  if (startTime && returnTime && startTime.getTime() >= returnTime.getTime()) {
+    throw new ValidationError('Start time must be earlier than return time.');
+  }
+  if (startTime && endTime && startTime.getTime() >= endTime.getTime()) {
+    throw new ValidationError('Start time must be earlier than end time.');
+  }
+  if (lunchTime && returnTime) {
+    if (lunchTime.getTime() >= returnTime.getTime()) {
+      throw new ValidationError('Lunch time must be earlier than return time.');
+    }
+    const lunchMinutes = (returnTime.getTime() - lunchTime.getTime()) / 60_000;
+    if (lunchMinutes < minLunchMinutes) {
+      throw new ValidationError(
+        `Lunch duration must be at least ${formatMinutesLabel(minLunchMinutes)}.`,
+      );
+    }
+  }
+  if (lunchTime && endTime && lunchTime.getTime() >= endTime.getTime()) {
+    throw new ValidationError('Lunch time must be earlier than end time.');
+  }
+  if (returnTime && endTime && returnTime.getTime() >= endTime.getTime()) {
+    throw new ValidationError('Return time must be earlier than end time.');
+  }
+}
+
+export interface TimeInterval {
+  id?: string;
+  startTime: Date;
+  endTime: Date;
+}
+
+export function validateTimeOffBounds(
+  candidate: TimeInterval,
+  sessionEvents: ChronologicalEvents,
+  existingEntries: TimeInterval[],
+): void {
+  if (candidate.startTime.getTime() >= candidate.endTime.getTime()) {
+    throw new ValidationError('Time off start time must be earlier than end time.');
+  }
+
+  if (!sessionEvents.startTime) {
+    throw new ValidationError('Register your workday start time before adding time off.');
+  }
+
+  if (candidate.startTime.getTime() < sessionEvents.startTime.getTime()) {
+    throw new ValidationError('Time off must occur after workday start time.');
+  }
+
+  if (sessionEvents.endTime && candidate.endTime.getTime() > sessionEvents.endTime.getTime()) {
+    throw new ValidationError('Time off must finish before workday end time.');
+  }
+
+  const lunchMs = sessionEvents.lunchTime?.getTime() ?? null;
+  const returnMs = sessionEvents.returnTime?.getTime() ?? null;
+  const candStart = candidate.startTime.getTime();
+  const candEnd = candidate.endTime.getTime();
+
+  if (lunchMs !== null && returnMs !== null) {
+    if (candStart < returnMs && candEnd > lunchMs) {
+      throw new ValidationError('Time off cannot overlap with lunch break.');
+    }
+  } else if (lunchMs !== null && candEnd > lunchMs) {
+    throw new ValidationError('Morning time off must end before lunch time.');
+  }
+
+  for (const existing of existingEntries) {
+    if (candidate.id && existing.id === candidate.id) continue;
+    const existStart = existing.startTime.getTime();
+    const existEnd = existing.endTime.getTime();
+    if (candStart < existEnd && candEnd > existStart) {
+      throw new ValidationError('Time off overlaps with an existing time off entry.');
+    }
+  }
+}
