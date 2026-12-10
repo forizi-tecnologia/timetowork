@@ -18,7 +18,7 @@ All shared UI controls live in `src/components/ui/` and are exported from `src/c
 - `LanguageToggle`: Accessible `PT-BR` / `EN-US` locale toggle connected to `I18nContext`.
 - `EmailInput`: Accessible email input (`type="email"`, `inputMode="email"`) with built-in required/format/254-char validation on blur & post-blur changes, localized `pt-BR`/`en-US` messages via `useI18n()`, optional `onValidChange`, and external `error` override.
 - `PasswordInput`: Accessible password input with show/hide eye toggle, `required` indicator, `error`, `helperText`, and pass-through `autoComplete`.
-- `TimeInput`: Dual-mode (`24h` / `12h`) accessible time input supporting masked typing and quick adjustments.
+- `TimeInput`: Dual-mode (`24h` / `12h`) accessible time input supporting masked typing, quick adjustments, and defaulting empty minutes to `00` (and submitting enclosing forms) when only the hour is typed and `Enter` or minute blur occurs.
 
 ## Design System Portal (`/ui` — Storybook 9)
 
