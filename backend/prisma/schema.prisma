@@ -49,6 +49,8 @@ model WorkSchedule {
   expectedEndTime      String       @default("17:30")
   expectedDailyMinutes Int          @default(480)
   minLunchMinutes      Int          @default(60)
+  minOvertimeMinutes   Int          @default(12)
+  minOwedMinutes       Int          @default(12)
   createdAt            DateTime     @default(now()) @db.Timestamptz()
   updatedAt            DateTime     @updatedAt @db.Timestamptz()
   user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)

@@ -1,5 +1,7 @@
 import { ValidationError } from '../shared/errors/AppError';
 import {
+  calculateDayAdjustedBalanceMinutes,
+  parseMonthRange,
   parseWorkDate,
   validateChronologicalEvents,
   validateTimeOffBounds,
@@ -84,6 +86,24 @@ describe('workTimeRules', () => {
           ],
         ),
       ).toThrow('Time off overlaps with an existing time off entry.');
+    });
+  });
+
+  describe('calculateDayAdjustedBalanceMinutes', () => {
+    it('should count 0 when overtime or deficit is within tolerance and full diff when exceeded', () => {
+      expect(calculateDayAdjustedBalanceMinutes(492, 480, 12, 12)).toBe(0);
+      expect(calculateDayAdjustedBalanceMinutes(495, 480, 12, 12)).toBe(15);
+      expect(calculateDayAdjustedBalanceMinutes(468, 480, 12, 12)).toBe(0);
+      expect(calculateDayAdjustedBalanceMinutes(465, 480, 12, 12)).toBe(-15);
+      expect(calculateDayAdjustedBalanceMinutes(480, 480, 12, 12)).toBe(0);
+    });
+  });
+
+  describe('parseMonthRange', () => {
+    it('should return UTC month start and end dates', () => {
+      const range = parseMonthRange('2026-02');
+      expect(range.startDate.toISOString()).toBe('2026-02-01T00:00:00.000Z');
+      expect(range.endDate.toISOString()).toBe('2026-02-28T00:00:00.000Z');
     });
   });
 });

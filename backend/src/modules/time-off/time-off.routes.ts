@@ -29,6 +29,7 @@ export function createTimeOffRouter(
   const service = new TimeOffService(resolvedTimeOffRepo, resolvedSessionRepo);
   const controller = new TimeOffController(service);
 
+  router.put('/:entryId', controller.update);
   router.delete('/:entryId', controller.remove);
 
   return router;

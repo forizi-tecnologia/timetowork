@@ -7,11 +7,11 @@ export class WorkSessionController {
 
   getBalance = async (req: Request, res: Response): Promise<void> => {
     const userId = requireUserId(req);
-    const until =
-      typeof req.query.until === 'string' && req.query.until.length > 0
-        ? req.query.until
-        : new Date().toISOString().slice(0, 10);
-    const balance = await this.sessionService.getBalanceUntilDate(userId, until);
+    const rawMonth =
+      typeof req.query.month === 'string' && req.query.month.length > 0
+        ? req.query.month
+        : new Date().toISOString().slice(0, 7);
+    const balance = await this.sessionService.getMonthlyBalance(userId, rawMonth);
     res.status(200).json(balance);
   };
 

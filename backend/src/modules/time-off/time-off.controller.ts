@@ -12,6 +12,13 @@ export class TimeOffController {
     res.status(201).json(created);
   };
 
+  update = async (req: Request, res: Response): Promise<void> => {
+    const userId = requireUserId(req);
+    const entryId = String(req.params.entryId ?? '');
+    const updated = await this.timeOffService.update(userId, entryId, req.body ?? {});
+    res.status(200).json(updated);
+  };
+
   remove = async (req: Request, res: Response): Promise<void> => {
     const userId = requireUserId(req);
     const entryId = String(req.params.entryId ?? '');

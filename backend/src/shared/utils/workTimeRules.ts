@@ -5,9 +5,31 @@ export type WorkEventKey = 'start' | 'lunch' | 'return' | 'end';
 export const WORK_EVENT_ORDER: WorkEventKey[] = ['start', 'lunch', 'return', 'end'];
 export const DEFAULT_MIN_LUNCH_MINUTES = 60;
 export const DEFAULT_EXPECTED_DAILY_MINUTES = 480;
+export const DEFAULT_TOLERANCE_MINUTES = 12;
+export const TIME_OFF_REASON_MAX_LENGTH = 100;
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const MONTH_PATTERN = /^\d{4}-\d{2}$/;
 const HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function parseMonthRange(rawMonth: string): { month: string; startDate: Date; endDate: Date } {
+  if (!MONTH_PATTERN.test(rawMonth))
+    throw new ValidationError('Month must be formatted as YYYY-MM.');
+
+  const [year, monthNumber] = rawMonth.split('-').map(Number);
+
+  if (monthNumber < 1 || monthNumber > 12)
+    throw new ValidationError('Month must be between 01 and 12.');
+
+  const startDate = new Date(Date.UTC(year, monthNumber - 1, 1));
+  const endDate = new Date(Date.UTC(year, monthNumber, 0));
+
+  return {
+    month: rawMonth,
+    startDate,
+    endDate,
+  };
+}
 
 export function parseWorkDate(rawDate: string): Date {
   if (!DATE_PATTERN.test(rawDate)) {
@@ -151,4 +173,21 @@ export function validateTimeOffBounds(
       throw new ValidationError('Time off overlaps with an existing time off entry.');
     }
   }
+}
+
+export function calculateDayAdjustedBalanceMinutes(
+  workedMinutes: number,
+  expectedForDay: number,
+  minOvertimeMinutes: number,
+  minOwedMinutes: number,
+): number {
+  const rawDiff = workedMinutes - expectedForDay;
+
+  if (rawDiff > 0)
+    return rawDiff > minOvertimeMinutes ? rawDiff : 0;
+
+  if (rawDiff < 0)
+    return Math.abs(rawDiff) > minOwedMinutes ? rawDiff : 0;
+
+  return 0;
 }

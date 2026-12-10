@@ -11,6 +11,8 @@ export interface WorkScheduleDto {
   expectedEndTime: string;
   expectedDailyMinutes: number;
   minLunchMinutes: number;
+  minOvertimeMinutes: number;
+  minOwedMinutes: number;
 }
 
 export interface UpdateWorkScheduleRequest {
@@ -23,6 +25,8 @@ export interface UpdateWorkScheduleRequest {
   expectedEndTime: string;
   expectedDailyMinutes: number;
   minLunchMinutes: number;
+  minOvertimeMinutes: number;
+  minOwedMinutes: number;
 }
 
 export function toWorkScheduleDto(schedule: WorkSchedule): WorkScheduleDto {
@@ -37,5 +41,7 @@ export function toWorkScheduleDto(schedule: WorkSchedule): WorkScheduleDto {
     expectedEndTime: schedule.expectedEndTime,
     expectedDailyMinutes: schedule.expectedDailyMinutes,
     minLunchMinutes: schedule.minLunchMinutes,
+    minOvertimeMinutes: schedule.minOvertimeMinutes,
+    minOwedMinutes: schedule.minOwedMinutes,
   };
 }

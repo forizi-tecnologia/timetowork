@@ -1,5 +1,6 @@
 import { NotFoundError, ValidationError } from '../../shared/errors/AppError';
 import {
+  TIME_OFF_REASON_MAX_LENGTH,
   parseRequiredTimestamp,
   parseWorkDate,
   validateTimeOffBounds,
@@ -11,6 +12,21 @@ import type { CreateTimeOffRequest } from './time-off.types';
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function normalizeReason(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+
+  const trimmed = raw.trim();
+
+  if (trimmed.length === 0) return null;
+
+  if (trimmed.length > TIME_OFF_REASON_MAX_LENGTH)
+    throw new ValidationError(
+      `Time off reason must be at most ${TIME_OFF_REASON_MAX_LENGTH} characters.`,
+    );
+
+  return trimmed;
+}
 
 export class TimeOffService {
   constructor(
@@ -28,9 +44,9 @@ export class TimeOffService {
     const endTime = parseRequiredTimestamp(payload.endTime, 'Time off end time');
 
     const session = await this.sessionRepository.findByUserAndDate(userId, workDate);
-    if (!session || !session.startTime) {
+
+    if (!session || !session.startTime)
       throw new ValidationError('Register your workday start time before adding time off.');
-    }
 
     validateTimeOffBounds(
       { startTime, endTime },
@@ -43,10 +59,7 @@ export class TimeOffService {
       session.timeOffs,
     );
 
-    const reason =
-      typeof payload.reason === 'string' && payload.reason.trim().length > 0
-        ? payload.reason.trim()
-        : null;
+    const reason = normalizeReason(payload.reason);
 
     const created = await this.timeOffRepository.create({
       workSessionId: session.id,
@@ -59,15 +72,53 @@ export class TimeOffService {
     return toTimeOffEntryDto(created);
   }
 
-  async remove(userId: string, entryId: string): Promise<void> {
-    if (!UUID_PATTERN.test(entryId)) {
+  async update(
+    userId: string,
+    entryId: string,
+    payload: CreateTimeOffRequest,
+  ): Promise<TimeOffEntryDto> {
+    if (!UUID_PATTERN.test(entryId))
       throw new NotFoundError('Time off entry not found.');
-    }
 
     const existing = await this.timeOffRepository.findByIdForUser(entryId, userId);
-    if (!existing) {
+
+    if (!existing)
       throw new NotFoundError('Time off entry not found.');
-    }
+
+    const startTime = parseRequiredTimestamp(payload.startTime, 'Time off start time');
+    const endTime = parseRequiredTimestamp(payload.endTime, 'Time off end time');
+    const session = existing.workSession;
+
+    validateTimeOffBounds(
+      { id: existing.id, startTime, endTime },
+      {
+        startTime: session.startTime,
+        lunchTime: session.lunchTime,
+        returnTime: session.returnTime,
+        endTime: session.endTime,
+      },
+      session.timeOffs,
+    );
+
+    const reason = normalizeReason(payload.reason);
+
+    const updated = await this.timeOffRepository.update(existing.id, {
+      startTime,
+      endTime,
+      reason,
+    });
+
+    return toTimeOffEntryDto(updated);
+  }
+
+  async remove(userId: string, entryId: string): Promise<void> {
+    if (!UUID_PATTERN.test(entryId))
+      throw new NotFoundError('Time off entry not found.');
+
+    const existing = await this.timeOffRepository.findByIdForUser(entryId, userId);
+
+    if (!existing)
+      throw new NotFoundError('Time off entry not found.');
 
     await this.timeOffRepository.deleteById(existing.id);
   }

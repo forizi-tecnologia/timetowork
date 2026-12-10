@@ -2,8 +2,11 @@ import { NotFoundError, ValidationError } from '../../shared/errors/AppError';
 import {
   DEFAULT_EXPECTED_DAILY_MINUTES,
   DEFAULT_MIN_LUNCH_MINUTES,
+  DEFAULT_TOLERANCE_MINUTES,
   WORK_EVENT_ORDER,
+  calculateDayAdjustedBalanceMinutes,
   formatWorkDate,
+  parseMonthRange,
   parseOptionalTimestamp,
   parseWorkDate,
   validateChronologicalEvents,
@@ -48,19 +51,22 @@ export class WorkSessionService {
     return toWorkSessionDto(session);
   }
 
-  async getBalanceUntilDate(userId: string, rawUntilDate: string): Promise<WorkBalanceDto> {
-    const untilDate = parseWorkDate(rawUntilDate);
+  async getMonthlyBalance(userId: string, rawMonth: string): Promise<WorkBalanceDto> {
+    const { month, startDate, endDate } = parseMonthRange(rawMonth);
     const [schedule, completedSessions] = await Promise.all([
       this.scheduleRepository.findByUserId(userId),
-      this.sessionRepository.findCompletedUpToDate(userId, untilDate),
+      this.sessionRepository.findCompletedInRange(userId, startDate, endDate),
     ]);
 
     const expectedDailyMinutes =
       schedule?.expectedDailyMinutes ?? DEFAULT_EXPECTED_DAILY_MINUTES;
     const workingDays = schedule?.workingDays ?? DEFAULT_WORKING_DAYS;
+    const minOvertimeMinutes = schedule?.minOvertimeMinutes ?? DEFAULT_TOLERANCE_MINUTES;
+    const minOwedMinutes = schedule?.minOwedMinutes ?? DEFAULT_TOLERANCE_MINUTES;
 
     let totalWorkedMinutes = 0;
     let totalExpectedMinutes = 0;
+    let netMinutes = 0;
 
     for (const session of completedSessions) {
       if (!session.startTime || !session.endTime) continue;
@@ -72,9 +78,9 @@ export class WorkSessionService {
           : 0;
 
       let timeOffMs = 0;
-      for (const entry of session.timeOffs) {
+
+      for (const entry of session.timeOffs)
         timeOffMs += Math.max(0, entry.endTime.getTime() - entry.startTime.getTime());
-      }
 
       const workedMinutes = Math.max(0, Math.round((grossMs - lunchMs - timeOffMs) / 60_000));
       const isoWeekday = getIsoWeekday(session.workDate);
@@ -82,12 +88,16 @@ export class WorkSessionService {
 
       totalWorkedMinutes += workedMinutes;
       totalExpectedMinutes += expectedForDay;
+      netMinutes += calculateDayAdjustedBalanceMinutes(
+        workedMinutes,
+        expectedForDay,
+        minOvertimeMinutes,
+        minOwedMinutes,
+      );
     }
 
-    const netMinutes = totalWorkedMinutes - totalExpectedMinutes;
-
     return {
-      untilDate: formatWorkDate(untilDate),
+      month,
       completedDays: completedSessions.length,
       totalWorkedMinutes,
       totalExpectedMinutes,

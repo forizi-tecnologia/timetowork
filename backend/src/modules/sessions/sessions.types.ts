@@ -29,7 +29,7 @@ export interface UpsertWorkSessionRequest {
 }
 
 export interface WorkBalanceDto {
-  untilDate: string;
+  month: string;
   completedDays: number;
   totalWorkedMinutes: number;
   totalExpectedMinutes: number;

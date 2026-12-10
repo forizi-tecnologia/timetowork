@@ -8,7 +8,11 @@ export interface SaveWorkSessionData extends ChronologicalEvents {
 
 export interface IWorkSessionRepository {
   findByUserAndDate(userId: string, workDate: Date): Promise<WorkSessionWithTimeOffs | null>;
-  findCompletedUpToDate(userId: string, untilDate: Date): Promise<WorkSessionWithTimeOffs[]>;
+  findCompletedInRange(
+    userId: string,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<WorkSessionWithTimeOffs[]>;
   upsertSession(
     userId: string,
     workDate: Date,
@@ -37,14 +41,15 @@ export class WorkSessionRepository implements IWorkSessionRepository {
     });
   }
 
-  async findCompletedUpToDate(
+  async findCompletedInRange(
     userId: string,
-    untilDate: Date,
+    startDate: Date,
+    endDate: Date,
   ): Promise<WorkSessionWithTimeOffs[]> {
     return prisma.workSession.findMany({
       where: {
         userId,
-        workDate: { lte: untilDate },
+        workDate: { gte: startDate, lte: endDate },
         startTime: { not: null },
         endTime: { not: null },
       },
