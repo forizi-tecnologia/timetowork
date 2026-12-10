@@ -13,13 +13,13 @@ Web/PWA application for **personal working-hours tracking** (multi-user ready vi
 
 | Domain | Scope | Backend (`backend/src/modules/`) | Frontend (`frontend/src/`) |
 |---|---|---|---|
-| **Health & Foundation** | Platform | `health/` (`GET /api/health`), `shared/` | `components/ui/`, `components/layout/AppShell.tsx`, `services/healthService.ts` |
+| **Health & Foundation** | Platform | `health/` (`GET /api/health`), `shared/` | `components/ui/`, `components/layout/AppShell.tsx`, `locales/`, `contexts/I18nContext.tsx`, `services/healthService.ts` |
 | **Work Tracking** | Core | `sessions/` (WorkSession CRUD, one-click punch, chronological validation) | `pages/DashboardPage.tsx`, `services/sessionService.ts` |
-| **Additional Time Off** | Core | `time-off/` (TimeOffEntry CRUD, overlap & period validation) | `components/time-off/`, `services/timeOffService.ts` |
+| **Additional Time Off** | Core | `time-off/` (TimeOffEntry CRUD, overlap & period validation) | `components/work/TimeOffBar.tsx`, `services/sessionService.ts` |
 | **Work Schedule** | Core | `schedules/` (WorkSchedule config, continuous/split, min lunch duration, expected finish) | `pages/SchedulePage.tsx`, `services/scheduleService.ts` |
 | **Reports** | Core | `reports/` (Morning, lunch, afternoon, total, expected vs actual difference) | `pages/ReportsPage.tsx`, `services/reportService.ts` |
-| **Authentication** | Platform | `auth/` (Email/password, Argon2/bcrypt hash, HttpOnly session cookie, route guard) | `pages/auth/`, `contexts/AuthContext.tsx`, `router/` |
-| **Public Landing** | Marketing | — | `pages/LandingPage.tsx` |
+| **Authentication** | Platform | `auth/` (Email/password, bcryptjs, HttpOnly session cookie, password reset, `requireAuth`, rate limiting), `shared/email/` (`SmtpEmailSender`) | `pages/auth/`, `contexts/AuthContext.tsx`, `router/` |
+| **Public Landing & Legal** | Marketing | — | `pages/LandingPage.tsx`, `components/landing/`, `pages/legal/` |
 
 ## Documentation Index — Read Before Modifying
 

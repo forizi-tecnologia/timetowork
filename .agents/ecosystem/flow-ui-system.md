@@ -15,6 +15,13 @@ All shared UI controls live in `src/components/ui/` and are exported from `src/c
 - `LoadingSpinner`: SVG spinner component with accessible label support.
 - `LoadingOverlay`: Full-page overlay rendered at root level via `LoadingContext` displaying `LoadingSpinner` + contextual message (e.g., `"Loading work sessions..."`, `"Generating the report..."`, `"Saving your work schedule..."`, `"Loading dashboard..."`).
 - `NotificationContainer`: Toast stack rendered via `NotificationContext` supporting `success`, `error`, `warning`, `info`.
+- `LanguageToggle`: Accessible `PT-BR` / `EN-US` locale toggle connected to `I18nContext`.
+- `PasswordInput`: Accessible password input with show/hide eye toggle, `required` indicator, `error`, `helperText`, and pass-through `autoComplete`.
+
+## Internationalization (`frontend/src/locales/`, `I18nContext`)
+
+- `TranslationSchema` (`src/locales/types.ts`) enforces 100% key parity between `en-US` (`src/locales/en-US.ts`) and `pt-BR` (`src/locales/pt-BR.ts`).
+- `I18nProvider` (`src/contexts/I18nContext.tsx`, `src/hooks/useI18n.ts`) resolves initial locale from `localStorage` (`ttw_locale`) or `navigator.languages` / `navigator.language` (`pt*` -> `'pt-BR'`, else `'en-US'`), syncs `document.documentElement.lang`, and exposes `translateApiError(error, fallback)` with `{param}` interpolation.
 
 ## Rules
 

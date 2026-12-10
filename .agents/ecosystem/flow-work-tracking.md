@@ -49,4 +49,5 @@ Validation checks applied on creation and manual editing (only comparing events 
 
 - **One-click tracking**: Registers the next pending event (`Start -> Lunch -> Return -> End`) with the current timestamp (rounded or exact per backend clock), subject to all chronological and minimum lunch rules.
 - **Manual entry / edit**: Allows setting or correcting any timestamp for a workday; validates all chronological constraints and time-off boundaries before persisting.
-- **Feedback**: `"Time entry saved."` / `"Work session updated."`
+- **Localization & Error Codes**: All UI labels, validation messages, and backend `SESSION_*` error codes render in `en-US` and `pt-BR` via `I18nContext`.
+- **Feedback**: `"Time entry saved."` / `"Work session updated."` (and localized equivalents in `pt-BR`).
