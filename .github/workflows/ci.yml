@@ -1,0 +1,71 @@
+name: CI - TimeToWork
+
+on:
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Setup PNPM
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - name: Install deps
+        working-directory: ./frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        working-directory: ./frontend
+        run: pnpm run lint
+
+      - name: Build
+        working-directory: ./frontend
+        run: pnpm run build
+
+      - name: Unit Tests
+        working-directory: ./frontend
+        run: pnpm test
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Setup PNPM
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - name: Install deps
+        working-directory: ./backend
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        working-directory: ./backend
+        run: pnpm run prisma:generate
+
+      - name: Build
+        working-directory: ./backend
+        run: pnpm run build
+
+      - name: Unit Tests
+        working-directory: ./backend
+        run: pnpm test

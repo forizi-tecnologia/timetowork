@@ -1,0 +1,127 @@
+name: CD - Deploy TimeToWork
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'frontend/package.json'
+
+jobs:
+  bump-version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Bump patch version
+        id: version
+        working-directory: ./frontend
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          npm version patch --no-git-tag-version
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          git add package.json
+          git commit -m "chore: bump version to v${VERSION} [skip ci]"
+          git push
+
+  build-and-push:
+    runs-on: ubuntu-latest
+    needs: bump-version
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build & Push Backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend
+          push: true
+          tags: |
+            ghcr.io/forizi-tecnologia/timetowork-backend:latest
+            ghcr.io/forizi-tecnologia/timetowork-backend:v${{ needs.bump-version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build & Push Frontend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./frontend
+          push: true
+          build-args: |
+            VITE_API_BASE_URL=/api
+          tags: |
+            ghcr.io/forizi-tecnologia/timetowork-frontend:latest
+            ghcr.io/forizi-tecnologia/timetowork-frontend:v${{ needs.bump-version.outputs.version }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    steps:
+      - name: Backup pré-deploy
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            mkdir -p /opt/forizi/backups
+            TS=$(date +%Y%m%d-%H%M%S)
+            DB_NAME="timetowork"
+            if [ -f /opt/forizi/apps/timetowork/.env ]; then
+              ENV_DB=$(grep -E '^DB_NAME=' /opt/forizi/apps/timetowork/.env | cut -d '=' -f2- | tr -d '\r"' | xargs || true)
+              if [ -n "$ENV_DB" ]; then DB_NAME="$ENV_DB"; fi
+            fi
+            if docker exec forizi-postgres-prod psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${DB_NAME}'" | grep -q 1; then
+              docker exec forizi-postgres-prod pg_dump -U postgres -Fc -d "${DB_NAME}" \
+                > "/opt/forizi/backups/timetowork-$TS.dump"
+              find /opt/forizi/backups -name 'timetowork-*.dump' -mtime +14 -delete
+              ls -lh "/opt/forizi/backups/timetowork-$TS.dump"
+            else
+              echo "Database ${DB_NAME} does not exist yet on forizi-postgres-prod; skipping initial dump."
+            fi
+
+      - name: Deploy on VPS
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/forizi/apps/timetowork
+            docker compose --env-file .env pull backend frontend
+            docker compose --env-file .env up -d --remove-orphans
+            docker exec forizi-nginx nginx -t
+            docker exec forizi-nginx nginx -s reload
