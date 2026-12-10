@@ -153,10 +153,26 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Day Summary')).toBeInTheDocument();
     expect(screen.getByText('3 days')).toBeInTheDocument();
     expect(screen.getByText('Morning')).toBeInTheDocument();
+    expect(screen.getAllByText('3h 30m')).toHaveLength(2);
     expect(screen.getByText('Afternoon')).toBeInTheDocument();
     expect(screen.getByText('Time off')).toBeInTheDocument();
     expect(screen.getByText('Worked')).toBeInTheDocument();
+    expect(screen.getAllByText('0m')).toHaveLength(6);
+    expect(screen.getAllByText('--:--').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText('--')).not.toBeInTheDocument();
     expect(screen.queryByText('17:30')).not.toBeInTheDocument();
+  });
+
+  it('should display 0m for all empty day summary metrics while keeping --:-- on main cards', async () => {
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByText('Day Summary')).toBeInTheDocument();
+    });
+
+    expect(screen.getAllByText('0m')).toHaveLength(9);
+    expect(screen.getAllByText('--:--')).toHaveLength(5);
+    expect(screen.queryByText('--')).not.toBeInTheDocument();
   });
 
   it('should open empty centered modal with Cancel and Save and persist entry', async () => {
