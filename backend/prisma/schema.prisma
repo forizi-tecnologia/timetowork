@@ -13,25 +13,39 @@ enum ScheduleType {
 }
 
 model User {
-  id           String        @id @default(uuid()) @db.Uuid
-  email        String        @unique
-  passwordHash String
-  name         String
-  createdAt    DateTime      @default(now()) @db.Timestamptz()
-  updatedAt    DateTime      @updatedAt @db.Timestamptz()
-  sessions     Session[]
-  workSchedule WorkSchedule?
-  workSessions WorkSession[]
-  timeOffs     TimeOffEntry[]
+  id                  String               @id @default(uuid()) @db.Uuid
+  email               String               @unique @db.VarChar(254)
+  passwordHash        String               @db.VarChar(255)
+  name                String               @db.VarChar(100)
+  createdAt           DateTime             @default(now()) @db.Timestamptz()
+  updatedAt           DateTime             @updatedAt @db.Timestamptz()
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  workSchedule        WorkSchedule?
+  workSessions        WorkSession[]
+  timeOffs            TimeOffEntry[]
 }
 
 model Session {
   id        String   @id @default(uuid()) @db.Uuid
   userId    String   @db.Uuid
-  tokenHash String   @unique
+  tokenHash String   @unique @db.VarChar(64)
   expiresAt DateTime @db.Timestamptz()
   createdAt DateTime @default(now()) @db.Timestamptz()
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime  @db.Timestamptz()
+  usedAt    DateTime? @db.Timestamptz()
+  createdAt DateTime  @default(now()) @db.Timestamptz()
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([expiresAt])
