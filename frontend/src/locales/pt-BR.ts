@@ -97,6 +97,7 @@ export const ptBR: TranslationSchema = {
         timeOffLabel: 'Ausências',
         workedLabel: 'Trabalhado',
         extraLabel: 'Hora extra',
+        owedLabel: 'Atraso',
         monthlyBalanceTitle: 'Nov 2026',
         monthlyDays: '12 dias',
       },
@@ -168,6 +169,7 @@ export const ptBR: TranslationSchema = {
     footer: {
       madeBy: 'Desenvolvido por',
       companyName: 'Forizi',
+      companyUrl: 'https://forizi.com.br',
       contactEmail: 'contato@forizi.com.br',
       privacyPolicy: 'Política de Privacidade',
       termsOfUse: 'Termos de Uso',
@@ -193,7 +195,7 @@ export const ptBR: TranslationSchema = {
     register: {
       title: 'Criar sua conta',
       subtitle: 'Comece a controlar suas horas trabalhadas em segundos.',
-      nameLabel: 'Nome completo',
+      nameLabel: 'Nome',
       namePlaceholder: 'Seu nome',
       emailLabel: 'E-mail',
       emailPlaceholder: 'voce@exemplo.com',
@@ -325,7 +327,7 @@ export const ptBR: TranslationSchema = {
     section6: {
       title: '6. Retenção e exclusão de dados',
       content:
-        'Seus dados ficam armazenados enquanto sua conta estiver ativa. Ao solicitar a exclusão da conta pelo e-mail contato@forizi.com.br, todos os dados associados são removidos permanentemente em até 30 dias.',
+        'Seus dados ficam armazenados enquanto sua conta estiver ativa. A exclusão da conta é feita diretamente por você na tela de Perfil (Perfil -> Excluir conta), removendo todos os seus registros de forma imediata e definitiva.',
     },
     section7: {
       title: '7. Seus direitos (LGPD)',
@@ -335,7 +337,7 @@ export const ptBR: TranslationSchema = {
         'Confirmar a existência de tratamento dos seus dados.',
         'Acessar seus dados a qualquer momento.',
         'Corrigir dados incompletos, inexatos ou desatualizados.',
-        'Solicitar a exclusão definitiva da sua conta e dos seus dados.',
+        'Excluir definitivamente sua conta e todos os seus dados diretamente no aplicativo.',
         'Revogar o consentimento quando aplicável.',
       ],
     },
@@ -607,6 +609,50 @@ export const ptBR: TranslationSchema = {
     placeholderBody:
       'As tabelas de relatórios e opções de exportação serão conectadas aqui.',
   },
+  profile: {
+    title: 'Perfil',
+    subtitle: 'Gerencie seu nome, senha e configurações da conta.',
+    openProfileAria: 'Abrir configurações do perfil',
+    nameSection: {
+      title: 'Nome da Conta',
+      description: 'Atualize como seu nome é exibido no Time to Work.',
+      nameLabel: 'Nome',
+      namePlaceholder: 'Seu nome',
+      emailLabel: 'E-mail',
+      saveButton: 'Salvar nome',
+      savingMessage: 'Atualizando perfil...',
+      successMessage: 'Perfil atualizado.',
+      errorTitle: 'Não foi possível atualizar o perfil.',
+    },
+    passwordSection: {
+      title: 'Alterar Senha',
+      description: 'Escolha uma nova senha forte para a sua conta.',
+      passwordLabel: 'Nova senha',
+      passwordPlaceholder: 'Crie uma senha forte',
+      confirmPasswordLabel: 'Confirmar nova senha',
+      confirmPasswordPlaceholder: 'Repita sua nova senha',
+      saveButton: 'Atualizar senha',
+      savingMessage: 'Atualizando senha...',
+      successMessage: 'Senha atualizada.',
+      errorTitle: 'Não foi possível atualizar a senha.',
+    },
+    deleteSection: {
+      title: 'Zona de Perigo',
+      description: 'Exclua permanentemente sua conta e todos os registros de ponto.',
+      openModalButton: 'Excluir conta',
+      modalTitle: 'Excluir conta permanentemente',
+      modalWarning:
+        'Esta ação não poderá ser desfeita. Todos os seus dados — incluindo perfil, jornada de trabalho, registros de ponto e ausências — serão apagados definitivamente.',
+      confirmWord: 'confirmo',
+      confirmPrompt: 'Digite "{word}" abaixo para confirmar a exclusão definitiva:',
+      confirmPlaceholder: 'confirmo',
+      confirmMismatchError: 'Digite "{word}" exatamente para confirmar a exclusão da conta.',
+      confirmButton: 'Excluir minha conta',
+      deletingMessage: 'Excluindo conta...',
+      successMessage: 'Sua conta foi excluída definitivamente.',
+      errorTitle: 'Não foi possível excluir a conta.',
+    },
+  },
   notFound: {
     title: 'Página não encontrada',
     description: 'A página solicitada não existe no Time to Work.',
@@ -627,6 +673,7 @@ export const ptBR: TranslationSchema = {
     AUTH_PASSWORD_MISMATCH: 'As senhas não coincidem.',
     AUTH_PASSWORD_WEAK:
       'A senha deve ter de 8 a 128 caracteres, com pelo menos 1 letra, 1 número e 1 caractere especial.',
+    AUTH_DELETE_CONFIRMATION_INVALID: 'Digite a palavra de confirmação para excluir sua conta.',
     RATE_LIMIT_EXCEEDED: 'Muitas tentativas seguidas. Aguarde um instante e tente novamente.',
     SESSION_NOT_FOUND: 'Registro de ponto não encontrado.',
     SESSION_INVALID_DATE: 'A data de trabalho não é uma data válida no calendário.',

@@ -1,6 +1,6 @@
-import { BarChart3, CalendarClock, Clock, LogOut, Menu, Moon, Sun, X } from 'lucide-react';
+import { BarChart3, CalendarClock, Clock, Menu, Moon, Sun, User, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { LanguageToggle } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
@@ -17,6 +17,13 @@ const THEME_TOGGLE_ICON: Record<ThemeMode, typeof Sun> = {
   dark: Sun,
   light: Moon,
 };
+
+function getFirstName(name: string): string {
+  const trimmed = name.trim();
+  const first = trimmed.split(/\s+/)[0];
+
+  return first || trimmed;
+}
 
 function navLinkClass({ isActive }: { isActive: boolean }): string {
   const base =
@@ -78,9 +85,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             to="/tracking"
             className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
           >
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-sky-400 ring-1 ring-slate-800 dark:bg-sky-500/15 dark:text-sky-400 dark:ring-sky-500/30">
-              <Clock className="h-5 w-5" aria-hidden="true" />
-            </span>
+            <img
+              src="/logo.png"
+              alt=""
+              className="h-9 w-9 shrink-0 rounded-xl object-contain"
+            />
             <div className="flex flex-col">
               <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 {t.common.appName}
@@ -127,23 +136,27 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
 
             {user && (
-              <div className="hidden items-center gap-2 border-l border-slate-200 pl-2 md:flex dark:border-slate-700">
-                <span
-                  title={user.name}
-                  className="max-w-[130px] truncate text-xs font-medium text-slate-600 lg:max-w-[180px] dark:text-slate-300"
+              <div className="hidden flex-col items-end border-l border-slate-200 pl-3 md:flex dark:border-slate-700">
+                <Link
+                  to="/profile"
+                  aria-label={t.profile.openProfileAria}
+                  className="inline-flex items-center gap-1.5 rounded-md text-xs font-semibold text-slate-700 transition-colors hover:text-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-slate-200 dark:hover:text-sky-400"
                 >
-                  {user.name}
-                </span>
+                  <User
+                    className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <span title={user.name} className="max-w-[120px] truncate">
+                    {getFirstName(user.name)}
+                  </span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
                   disabled={loggingOut}
-                  aria-label={t.common.logout}
-                  title={t.common.logout}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-200 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                  className="text-[11px] font-medium leading-tight text-rose-600/85 transition-colors hover:text-rose-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50 dark:text-rose-400/85 dark:hover:text-rose-300"
                 >
-                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden lg:inline">{t.common.logout}</span>
+                  {t.common.logout}
                 </button>
               </div>
             )}
@@ -182,22 +195,28 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
 
             {user && (
-              <div className="mt-2 flex items-center justify-between gap-3 border-t border-slate-100 pt-3 dark:border-slate-800">
-                <span
-                  title={user.name}
-                  className="min-w-0 truncate px-3 text-sm font-medium text-slate-700 dark:text-slate-200"
+              <div className="mt-2 flex items-center justify-between gap-3 border-t border-slate-100 px-3 pt-3 dark:border-slate-800">
+                <Link
+                  to="/profile"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label={t.profile.openProfileAria}
+                  className="inline-flex min-w-0 items-center gap-2 rounded-md text-sm font-semibold text-slate-700 transition-colors hover:text-sky-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-slate-200 dark:hover:text-sky-400"
                 >
-                  {user.name}
-                </span>
+                  <User
+                    className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <span title={user.name} className="truncate">
+                    {getFirstName(user.name)}
+                  </span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => void handleLogout()}
                   disabled={loggingOut}
-                  aria-label={t.common.logout}
-                  className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-200 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+                  className="shrink-0 text-xs font-medium text-rose-600/85 transition-colors hover:text-rose-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-50 dark:text-rose-400/85 dark:hover:text-rose-300"
                 >
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
-                  <span>{t.common.logout}</span>
+                  {t.common.logout}
                 </button>
               </div>
             )}

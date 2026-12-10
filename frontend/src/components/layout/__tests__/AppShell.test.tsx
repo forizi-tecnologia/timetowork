@@ -96,10 +96,11 @@ describe('AppShell', () => {
     vi.unstubAllGlobals();
   });
 
-  it('should render primary navigation links, toggles, authenticated user, and content', () => {
-    renderAppShell();
+  it('should render primary navigation links, toggles, logo image, first-name profile link, and sign out', () => {
+    const { container } = renderAppShell();
 
     expect(screen.getByText('Time to Work')).toBeInTheDocument();
+    expect(container.querySelector('img[src="/logo.png"]')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Time Tracking' })).toHaveAttribute('href', '/tracking');
     expect(screen.getByRole('link', { name: 'Work Schedule' })).toHaveAttribute('href', '/schedule');
     expect(screen.getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/reports');
@@ -107,9 +108,27 @@ describe('AppShell', () => {
     expect(
       screen.getByRole('button', { name: 'Switch language to Portuguese (Brazil)' }),
     ).toHaveTextContent('EN-US');
-    expect(screen.getByText('Alice Silva')).toBeInTheDocument();
+    expect(screen.getByText('Alice')).toBeInTheDocument();
+    expect(screen.queryByText('Alice Silva')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open profile settings' })).toHaveAttribute(
+      'href',
+      '/profile',
+    );
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.getByText('Dashboard Content')).toBeInTheDocument();
+  });
+
+  it('should render first-name profile link and sign out inside the mobile menu drawer', async () => {
+    const user = userEvent.setup();
+    renderAppShell();
+
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+
+    const profileLinks = screen.getAllByRole('link', { name: 'Open profile settings' });
+    expect(profileLinks).toHaveLength(2);
+    expect(profileLinks[1]).toHaveAttribute('href', '/profile');
+    expect(screen.getAllByText('Alice')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(2);
   });
 
   it('should toggle language between EN-US and PT-BR', async () => {

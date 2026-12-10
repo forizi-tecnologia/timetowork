@@ -97,6 +97,7 @@ export const enUS: TranslationSchema = {
         timeOffLabel: 'Time off',
         workedLabel: 'Worked',
         extraLabel: 'Extra',
+        owedLabel: 'Owed',
         monthlyBalanceTitle: 'Nov 2026',
         monthlyDays: '12 days',
       },
@@ -168,6 +169,7 @@ export const enUS: TranslationSchema = {
     footer: {
       madeBy: 'Developed by',
       companyName: 'Forizi',
+      companyUrl: 'https://forizi.com.br',
       contactEmail: 'contato@forizi.com.br',
       privacyPolicy: 'Privacy Policy',
       termsOfUse: 'Terms of Use',
@@ -193,7 +195,7 @@ export const enUS: TranslationSchema = {
     register: {
       title: 'Create your account',
       subtitle: 'Start tracking your working hours in seconds.',
-      nameLabel: 'Full name',
+      nameLabel: 'Name',
       namePlaceholder: 'Your name',
       emailLabel: 'Email',
       emailPlaceholder: 'you@example.com',
@@ -325,7 +327,7 @@ export const enUS: TranslationSchema = {
     section6: {
       title: '6. Data retention and deletion',
       content:
-        'Your data remains stored while your account is active. When you request account deletion via contato@forizi.com.br, all associated records are permanently removed within 30 days.',
+        'Your data remains stored while your account is active. You can permanently delete your account and all associated records at any time directly from your Profile page (Profile -> Delete account), with immediate and irreversible removal.',
     },
     section7: {
       title: '7. Your rights (LGPD)',
@@ -335,7 +337,7 @@ export const enUS: TranslationSchema = {
         'Confirm the existence of processing of your personal data.',
         'Access your stored data at any time.',
         'Correct incomplete, inaccurate, or outdated information.',
-        'Request permanent deletion of your account and records.',
+        'Permanently delete your account and all stored records directly in the app.',
         'Revoke consent where applicable.',
       ],
     },
@@ -606,6 +608,50 @@ export const enUS: TranslationSchema = {
     placeholderBody:
       'Report tables and export actions will connect here once work session tracking endpoints are implemented.',
   },
+  profile: {
+    title: 'Profile',
+    subtitle: 'Manage your name, password, and account settings.',
+    openProfileAria: 'Open profile settings',
+    nameSection: {
+      title: 'Account Name',
+      description: 'Update how your name is displayed across Time to Work.',
+      nameLabel: 'Name',
+      namePlaceholder: 'Your name',
+      emailLabel: 'Email',
+      saveButton: 'Save name',
+      savingMessage: 'Updating profile...',
+      successMessage: 'Profile updated.',
+      errorTitle: 'Unable to update profile.',
+    },
+    passwordSection: {
+      title: 'Change Password',
+      description: 'Choose a new strong password for your account.',
+      passwordLabel: 'New password',
+      passwordPlaceholder: 'Create a strong password',
+      confirmPasswordLabel: 'Confirm new password',
+      confirmPasswordPlaceholder: 'Repeat your new password',
+      saveButton: 'Update password',
+      savingMessage: 'Updating password...',
+      successMessage: 'Password updated.',
+      errorTitle: 'Unable to update password.',
+    },
+    deleteSection: {
+      title: 'Danger Zone',
+      description: 'Permanently delete your account and all work tracking records.',
+      openModalButton: 'Delete account',
+      modalTitle: 'Delete account permanently',
+      modalWarning:
+        'This action cannot be undone. All of your data — including your profile, work schedule, work sessions, and time off entries — will be permanently deleted.',
+      confirmWord: 'confirm',
+      confirmPrompt: 'Type "{word}" below to confirm permanent deletion:',
+      confirmPlaceholder: 'confirm',
+      confirmMismatchError: 'Type "{word}" exactly to confirm account deletion.',
+      confirmButton: 'Delete my account',
+      deletingMessage: 'Deleting account...',
+      successMessage: 'Your account has been permanently deleted.',
+      errorTitle: 'Unable to delete account.',
+    },
+  },
   notFound: {
     title: 'Page not found',
     description: 'The requested page does not exist in Time to Work.',
@@ -626,6 +672,7 @@ export const enUS: TranslationSchema = {
     AUTH_PASSWORD_MISMATCH: 'Passwords do not match.',
     AUTH_PASSWORD_WEAK:
       'Password must be 8–128 characters with at least 1 letter, 1 number, and 1 special character.',
+    AUTH_DELETE_CONFIRMATION_INVALID: 'Type the confirmation word to delete your account.',
     RATE_LIMIT_EXCEEDED: 'Too many attempts. Please wait a moment and try again.',
     SESSION_NOT_FOUND: 'Work session not found.',
     SESSION_INVALID_DATE: 'Work date is not a valid calendar date.',

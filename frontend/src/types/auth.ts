@@ -32,6 +32,19 @@ export interface ResetPasswordPayload {
   confirmPassword: string;
 }
 
+export interface UpdateProfilePayload {
+  name: string;
+}
+
+export interface ChangePasswordPayload {
+  password: string;
+  confirmPassword: string;
+}
+
+export interface DeleteAccountPayload {
+  confirmation: string;
+}
+
 export interface AuthResponse {
   user: UserDto;
 }

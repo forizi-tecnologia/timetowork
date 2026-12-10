@@ -1,9 +1,12 @@
 import type {
   AuthResponse,
+  ChangePasswordPayload,
+  DeleteAccountPayload,
   ForgotPasswordPayload,
   LoginPayload,
   RegisterPayload,
   ResetPasswordPayload,
+  UpdateProfilePayload,
   UserDto,
   ValidateResetTokenResponse,
 } from '@/types/auth';
@@ -44,5 +47,19 @@ export const authService = {
   async resetPassword(payload: ResetPasswordPayload): Promise<UserDto> {
     const response = await apiClient.post<AuthResponse>('/auth/reset-password', payload);
     return response.data.user;
+  },
+
+  async updateProfile(payload: UpdateProfilePayload): Promise<UserDto> {
+    const response = await apiClient.patch<AuthResponse>('/auth/profile', payload);
+    return response.data.user;
+  },
+
+  async changePassword(payload: ChangePasswordPayload): Promise<UserDto> {
+    const response = await apiClient.patch<AuthResponse>('/auth/password', payload);
+    return response.data.user;
+  },
+
+  async deleteAccount(payload: DeleteAccountPayload): Promise<void> {
+    await apiClient.delete('/auth/account', { data: payload });
   },
 };

@@ -98,6 +98,7 @@ export interface TranslationSchema {
         timeOffLabel: string;
         workedLabel: string;
         extraLabel: string;
+        owedLabel: string;
         monthlyBalanceTitle: string;
         monthlyDays: string;
       };
@@ -141,6 +142,7 @@ export interface TranslationSchema {
     footer: {
       madeBy: string;
       companyName: string;
+      companyUrl: string;
       contactEmail: string;
       privacyPolicy: string;
       termsOfUse: string;
@@ -472,6 +474,49 @@ export interface TranslationSchema {
     summaryDescription: string;
     placeholderBody: string;
   };
+  profile: {
+    title: string;
+    subtitle: string;
+    openProfileAria: string;
+    nameSection: {
+      title: string;
+      description: string;
+      nameLabel: string;
+      namePlaceholder: string;
+      emailLabel: string;
+      saveButton: string;
+      savingMessage: string;
+      successMessage: string;
+      errorTitle: string;
+    };
+    passwordSection: {
+      title: string;
+      description: string;
+      passwordLabel: string;
+      passwordPlaceholder: string;
+      confirmPasswordLabel: string;
+      confirmPasswordPlaceholder: string;
+      saveButton: string;
+      savingMessage: string;
+      successMessage: string;
+      errorTitle: string;
+    };
+    deleteSection: {
+      title: string;
+      description: string;
+      openModalButton: string;
+      modalTitle: string;
+      modalWarning: string;
+      confirmWord: string;
+      confirmPrompt: string;
+      confirmPlaceholder: string;
+      confirmMismatchError: string;
+      confirmButton: string;
+      deletingMessage: string;
+      successMessage: string;
+      errorTitle: string;
+    };
+  };
   notFound: {
     title: string;
     description: string;
@@ -491,6 +536,7 @@ export interface TranslationSchema {
     AUTH_PASSWORD_REQUIRED: string;
     AUTH_PASSWORD_MISMATCH: string;
     AUTH_PASSWORD_WEAK: string;
+    AUTH_DELETE_CONFIRMATION_INVALID: string;
     RATE_LIMIT_EXCEEDED: string;
     SESSION_NOT_FOUND: string;
     SESSION_INVALID_DATE: string;

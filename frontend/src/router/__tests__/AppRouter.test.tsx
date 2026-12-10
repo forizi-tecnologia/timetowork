@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
@@ -49,6 +50,10 @@ vi.mock('@/pages/ReportsPage', () => ({
   ReportsPage: () => <div>Reports Protected Page</div>,
 }));
 
+vi.mock('@/pages/auth/ProfilePage', () => ({
+  ProfilePage: () => <div>Profile Protected Page</div>,
+}));
+
 const SAMPLE_USER: UserDto = {
   id: 'user-1',
   email: 'dev@forizi.com.br',
@@ -89,6 +94,8 @@ describe('AppRouter route guards', () => {
   beforeEach(() => {
     const storage = installMemoryStorage();
     storage.setItem(LOCALE_STORAGE_KEY, 'en-US');
+    vi.stubGlobal('scrollTo', vi.fn());
+    Object.defineProperty(window, 'scrollTo', { configurable: true, value: vi.fn() });
   });
 
   afterEach(() => {
@@ -107,16 +114,37 @@ describe('AppRouter route guards', () => {
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
   });
 
-  it('should redirect unauthenticated users from /schedule to /login', () => {
+  it('should redirect unauthenticated users from /schedule and /profile to /login', () => {
     renderRoutes('/schedule', { loading: false, user: null });
 
     expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+
+    renderRoutes('/profile', { loading: false, user: null });
+
+    expect(screen.getAllByRole('heading', { name: 'Welcome back' }).length).toBeGreaterThan(0);
   });
 
-  it('should allow authenticated users to access /tracking inside AppShell', () => {
+  it('should allow authenticated users to access /tracking and /profile inside AppShell', () => {
     renderRoutes('/tracking', { loading: false, user: SAMPLE_USER });
 
     expect(screen.getByText('Dashboard Protected Page')).toBeInTheDocument();
+
+    renderRoutes('/profile', { loading: false, user: SAMPLE_USER });
+
+    expect(screen.getByText('Profile Protected Page')).toBeInTheDocument();
+  });
+
+  it('should scroll to top (0, 0) on initial render and on route navigation', async () => {
+    const user = userEvent.setup();
+    renderRoutes('/login', { loading: false, user: null });
+
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
+    vi.mocked(window.scrollTo).mockClear();
+
+    await user.click(screen.getByRole('link', { name: 'Forgot password?' }));
+
+    expect(screen.getByRole('heading', { name: 'Recover password' })).toBeInTheDocument();
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
   });
 
   it('should redirect authenticated users away from /login and /register to /tracking', () => {
