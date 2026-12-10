@@ -17,6 +17,8 @@ model User {
   email               String               @unique @db.VarChar(254)
   passwordHash        String               @db.VarChar(255)
   name                String               @db.VarChar(100)
+  rules               Int                  @default(0)
+  lastLoginAt         DateTime?            @db.Timestamptz()
   createdAt           DateTime             @default(now()) @db.Timestamptz()
   updatedAt           DateTime             @updatedAt @db.Timestamptz()
   sessions            Session[]
@@ -24,6 +26,7 @@ model User {
   workSchedule        WorkSchedule?
   workSessions        WorkSession[]
   timeOffs            TimeOffEntry[]
+  errorLogs           ErrorLog[]
 }
 
 model Session {
@@ -101,4 +104,23 @@ model TimeOffEntry {
 
   @@index([workSessionId])
   @@index([userId])
+}
+
+model ErrorLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String?  @db.Uuid
+  userEmail      String?  @db.VarChar(254)
+  method         String   @db.VarChar(16)
+  path           String   @db.VarChar(500)
+  statusCode     Int
+  errorCode      String?  @db.VarChar(80)
+  message        String
+  stackTrace     String?
+  requestContext Json?
+  createdAt      DateTime @default(now()) @db.Timestamptz()
+  user           User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([statusCode])
 }
