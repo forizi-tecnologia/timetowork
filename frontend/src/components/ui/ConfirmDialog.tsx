@@ -1,3 +1,6 @@
+import { useContext } from 'react';
+import { I18nContext } from '@/hooks/useI18n';
+import { enUS } from '@/locales/en-US';
 import { Button, type ButtonVariant } from './Button';
 import { Modal } from './Modal';
 
@@ -17,13 +20,17 @@ export function ConfirmDialog({
   open,
   title,
   message,
-  confirmLabel = 'Confirm',
-  cancelLabel = 'Cancel',
+  confirmLabel,
+  cancelLabel,
   confirmVariant = 'danger',
   loading = false,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const t = useContext(I18nContext)?.t ?? enUS;
+  const resolvedConfirmLabel = confirmLabel ?? t.common.confirm;
+  const resolvedCancelLabel = cancelLabel ?? t.common.cancel;
+
   return (
     <Modal
       open={open}
@@ -34,10 +41,10 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={loading}>
-            {cancelLabel}
+            {resolvedCancelLabel}
           </Button>
           <Button variant={confirmVariant} onClick={onConfirm} loading={loading}>
-            {confirmLabel}
+            {resolvedConfirmLabel}
           </Button>
         </>
       }

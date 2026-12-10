@@ -1,5 +1,8 @@
 import { CalendarRange, Clock } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui';
+import { useI18n } from '@/hooks/useI18n';
+import { interpolate } from '@/locales';
+import type { SupportedLocale } from '@/types/auth';
 import type { WorkBalanceDto } from '@/types/work';
 import { formatDuration, type DailySummary } from '@/utils/timeTracking';
 
@@ -23,16 +26,18 @@ function formatOptionalDuration(minutes: number | null): string {
   return formatDuration(minutes);
 }
 
-function formatMonthLabel(workDate: string): string {
+function formatMonthLabel(workDate: string, locale: SupportedLocale): string {
   const [year, month] = workDate.split('-').map(Number);
 
   if (!year || !month) return workDate.slice(0, 7);
 
-  return new Intl.DateTimeFormat('en-US', {
+  const formatted = new Intl.DateTimeFormat(locale, {
     month: 'short',
     year: 'numeric',
     timeZone: 'UTC',
   }).format(new Date(Date.UTC(year, month - 1, 1)));
+
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
 }
 
 export function DailySummaryCard({
@@ -40,7 +45,8 @@ export function DailySummaryCard({
   selectedDate,
   balance,
 }: DailySummaryCardProps) {
-  const monthLabel = formatMonthLabel(balance?.month ?? selectedDate);
+  const { locale, t } = useI18n();
+  const monthLabel = formatMonthLabel(balance?.month ?? selectedDate, locale);
 
   const dailyTimeOffLabel =
     daily.timeOffMinutes > 0 ? formatDuration(daily.timeOffMinutes) : ZERO_DURATION;
@@ -59,16 +65,19 @@ export function DailySummaryCard({
   const monthlyOwedLabel = monthlyOwed > 0 ? formatDuration(monthlyOwed) : ZERO_DURATION;
   const monthlyExtraClass = monthlyExtra > 0 ? EXTRA_VALUE_CLASS : MUTED_VALUE_CLASS;
   const monthlyOwedClass = monthlyOwed > 0 ? OWED_VALUE_CLASS : MUTED_VALUE_CLASS;
-  const monthlyDaysLabel = monthlyDays === 1 ? '1 day' : `${monthlyDays} days`;
+  const monthlyDaysLabel =
+    monthlyDays === 1
+      ? t.dashboard.summary.oneDay
+      : interpolate(t.dashboard.summary.manyDays, { count: monthlyDays });
 
   const dailyMetrics = [
-    { label: 'Morning', value: formatOptionalDuration(daily.morningMinutes), toneClass: NEUTRAL_VALUE_CLASS },
-    { label: 'Lunch', value: formatOptionalDuration(daily.lunchMinutes), toneClass: NEUTRAL_VALUE_CLASS },
-    { label: 'Afternoon', value: formatOptionalDuration(daily.afternoonMinutes), toneClass: NEUTRAL_VALUE_CLASS },
-    { label: 'Time off', value: dailyTimeOffLabel, toneClass: dailyTimeOffClass },
-    { label: 'Worked', value: formatOptionalDuration(daily.workedMinutes), toneClass: NEUTRAL_VALUE_CLASS },
-    { label: 'Extra', value: dailyExtraLabel, toneClass: dailyExtraClass },
-    { label: 'Owed', value: dailyOwedLabel, toneClass: dailyOwedClass },
+    { key: 'morning', label: t.dashboard.summary.morning, value: formatOptionalDuration(daily.morningMinutes), toneClass: NEUTRAL_VALUE_CLASS },
+    { key: 'lunch', label: t.dashboard.summary.lunch, value: formatOptionalDuration(daily.lunchMinutes), toneClass: NEUTRAL_VALUE_CLASS },
+    { key: 'afternoon', label: t.dashboard.summary.afternoon, value: formatOptionalDuration(daily.afternoonMinutes), toneClass: NEUTRAL_VALUE_CLASS },
+    { key: 'timeOff', label: t.dashboard.summary.timeOff, value: dailyTimeOffLabel, toneClass: dailyTimeOffClass },
+    { key: 'worked', label: t.dashboard.summary.worked, value: formatOptionalDuration(daily.workedMinutes), toneClass: NEUTRAL_VALUE_CLASS },
+    { key: 'extra', label: t.dashboard.summary.extra, value: dailyExtraLabel, toneClass: dailyExtraClass },
+    { key: 'owed', label: t.dashboard.summary.owed, value: dailyOwedLabel, toneClass: dailyOwedClass },
   ];
 
   return (
@@ -77,13 +86,13 @@ export function DailySummaryCard({
         <div className="space-y-3 lg:pr-5">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
             <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-            <span>Day Summary</span>
+            <span>{t.dashboard.summary.title}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-7">
             {dailyMetrics.map(metric => (
               <div
-                key={metric.label}
+                key={metric.key}
                 className="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 dark:border-slate-800/80 dark:bg-obsidian-950/60"
               >
                 <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -111,7 +120,7 @@ export function DailySummaryCard({
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 dark:border-slate-800/80 dark:bg-obsidian-950/60">
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Extra
+                {t.dashboard.summary.extra}
               </p>
               <p className={`mt-0.5 text-sm font-semibold tabular-nums ${monthlyExtraClass}`}>
                 {monthlyExtraLabel}
@@ -119,7 +128,7 @@ export function DailySummaryCard({
             </div>
             <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-2.5 py-2 dark:border-slate-800/80 dark:bg-obsidian-950/60">
               <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Owed
+                {t.dashboard.summary.owed}
               </p>
               <p className={`mt-0.5 text-sm font-semibold tabular-nums ${monthlyOwedClass}`}>
                 {monthlyOwedLabel}

@@ -1,5 +1,7 @@
-import { useEffect, useId, type ReactNode } from 'react';
+import { useContext, useEffect, useId, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { I18nContext } from '@/hooks/useI18n';
+import { enUS } from '@/locales/en-US';
 import { Button } from './Button';
 
 export interface ModalProps {
@@ -29,12 +31,15 @@ export function Modal({
   footer,
   onSave,
   formId,
-  saveLabel = 'Save',
-  cancelLabel = 'Cancel',
+  saveLabel,
+  cancelLabel,
   saving = false,
   children,
   maxWidthClass = 'max-w-lg',
 }: ModalProps) {
+  const t = useContext(I18nContext)?.t ?? enUS;
+  const resolvedSaveLabel = saveLabel ?? t.common.save;
+  const resolvedCancelLabel = cancelLabel ?? t.common.cancel;
   const titleId = useId();
   const descriptionId = useId();
 
@@ -57,7 +62,7 @@ export function Modal({
   const resolvedFooter = footer ?? (
     <>
       <Button variant="secondary" onClick={onClose} disabled={saving}>
-        {cancelLabel}
+        {resolvedCancelLabel}
       </Button>
       <Button
         type={submitButtonType}
@@ -66,7 +71,7 @@ export function Modal({
         loading={saving}
         onClick={formId ? undefined : onSave}
       >
-        {saveLabel}
+        {resolvedSaveLabel}
       </Button>
     </>
   );
@@ -101,7 +106,7 @@ export function Modal({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close modal"
+              aria-label={t.common.closeModal}
               className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-slate-400 dark:hover:bg-obsidian-800 dark:hover:text-slate-200"
             >
               <X className="h-5 w-5" aria-hidden="true" />

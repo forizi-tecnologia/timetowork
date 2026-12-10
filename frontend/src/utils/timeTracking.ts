@@ -1,6 +1,10 @@
 import type { TimeFormat } from '@/hooks/usePreferences';
+import { interpolate, type TranslationSchema } from '@/locales';
+import { enUS } from '@/locales/en-US';
 
 export type WorkEventKey = 'start' | 'lunch' | 'return' | 'end';
+export type TimeTrackingValidationMessages = TranslationSchema['dashboard']['validation'];
+export type WorkStepLabels = TranslationSchema['dashboard']['steps'];
 
 export interface WorkDayEvents {
   start: string | null;
@@ -163,39 +167,48 @@ export function clearWorkEventAndFollowing(
 export function validateWorkEvents(
   events: WorkDayEvents,
   minLunchMinutes: number = DEFAULT_MIN_LUNCH_MINUTES,
+  messages: TimeTrackingValidationMessages = enUS.dashboard.validation,
+  stepLabels: WorkStepLabels = enUS.dashboard.steps,
 ): string | null {
   const startMin = events.start ? toMinutes(events.start) : null;
   const lunchMin = events.lunch ? toMinutes(events.lunch) : null;
   const returnMin = events.return ? toMinutes(events.return) : null;
   const endMin = events.end ? toMinutes(events.end) : null;
 
-  if (events.start && startMin === -1) return 'Start time must be a valid HH:MM time.';
-  if (events.lunch && lunchMin === -1) return 'Lunch time must be a valid HH:MM time.';
-  if (events.return && returnMin === -1) return 'Return time must be a valid HH:MM time.';
-  if (events.end && endMin === -1) return 'End time must be a valid HH:MM time.';
+  if (events.start && startMin === -1)
+    return interpolate(messages.invalidTime, { step: stepLabels.start });
+
+  if (events.lunch && lunchMin === -1)
+    return interpolate(messages.invalidTime, { step: stepLabels.lunch });
+
+  if (events.return && returnMin === -1)
+    return interpolate(messages.invalidTime, { step: stepLabels.return });
+
+  if (events.end && endMin === -1)
+    return interpolate(messages.invalidTime, { step: stepLabels.end });
 
   if (startMin !== null && lunchMin !== null && startMin >= lunchMin)
-    return 'Start time must be earlier than lunch time.';
+    return messages.startBeforeLunch;
 
   if (startMin !== null && returnMin !== null && startMin >= returnMin)
-    return 'Start time must be earlier than return time.';
+    return messages.startBeforeReturn;
 
   if (startMin !== null && endMin !== null && startMin >= endMin)
-    return 'Start time must be earlier than end time.';
+    return messages.startBeforeEnd;
 
   if (lunchMin !== null && returnMin !== null) {
     if (lunchMin >= returnMin)
-      return 'Lunch time must be earlier than return time.';
+      return messages.lunchBeforeReturn;
 
     if (returnMin - lunchMin < minLunchMinutes)
-      return `Lunch duration must be at least ${formatDuration(minLunchMinutes)}.`;
+      return interpolate(messages.minLunchDuration, { duration: formatDuration(minLunchMinutes) });
   }
 
   if (lunchMin !== null && endMin !== null && lunchMin >= endMin)
-    return 'Lunch time must be earlier than end time.';
+    return messages.lunchBeforeEnd;
 
   if (returnMin !== null && endMin !== null && returnMin >= endMin)
-    return 'Return time must be earlier than end time.';
+    return messages.returnBeforeEnd;
 
   return null;
 }
@@ -204,29 +217,30 @@ export function validateTimeOffEntry(
   candidate: { start: string; end: string },
   events: WorkDayEvents,
   existingEntries: LocalTimeOffEntry[],
+  messages: TimeTrackingValidationMessages = enUS.dashboard.validation,
 ): string | null {
-  if (!candidate.start) return 'Time off start time is required.';
-  if (!candidate.end) return 'Time off end time is required.';
+  if (!candidate.start) return messages.timeOffStartRequired;
+  if (!candidate.end) return messages.timeOffEndRequired;
 
   const startMin = toMinutes(candidate.start);
   const endMin = toMinutes(candidate.end);
 
   if (startMin === -1 || endMin === -1)
-    return 'Time off start and end times must be valid HH:MM times.';
+    return messages.timeOffInvalidRangeFormat;
 
   if (startMin >= endMin)
-    return 'Time off start time must be earlier than end time.';
+    return messages.timeOffStartBeforeEnd;
 
   if (!events.start)
-    return 'Register your workday start time before adding time off.';
+    return messages.timeOffNeedWorkStart;
 
   const workStartMin = toMinutes(events.start);
 
   if (startMin < workStartMin)
-    return 'Time off must occur after workday start time.';
+    return messages.timeOffAfterWorkStart;
 
   if (events.end && endMin > toMinutes(events.end))
-    return 'Time off must finish before workday end time.';
+    return messages.timeOffBeforeWorkEnd;
 
   const lunchMin = events.lunch ? toMinutes(events.lunch) : null;
   const returnMin = events.return ? toMinutes(events.return) : null;
@@ -234,16 +248,16 @@ export function validateTimeOffEntry(
   if (lunchMin !== null && returnMin !== null) {
     const overlapsLunch = startMin < returnMin && endMin > lunchMin;
 
-    if (overlapsLunch) return 'Time off cannot overlap with lunch break.';
+    if (overlapsLunch) return messages.timeOffOverlapLunch;
   } else if (lunchMin !== null && endMin > lunchMin)
-    return 'Morning time off must end before lunch time.';
+    return messages.timeOffBeforeLunch;
 
   for (const entry of existingEntries) {
     const existingStart = toMinutes(entry.start);
     const existingEnd = toMinutes(entry.end);
 
     if (startMin < existingEnd && endMin > existingStart)
-      return 'Time off overlaps with an existing time off entry.';
+      return messages.timeOffOverlapExisting;
   }
 
   return null;

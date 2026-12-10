@@ -1,26 +1,29 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui';
+import { useI18n } from '@/hooks/useI18n';
 
 export function ReportsPage() {
+  const { t } = useI18n();
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-          Work Reports
+          {t.reports.title}
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Morning hours, lunch break duration, afternoon hours, total daily hours, and variance against expected schedule.
+          {t.reports.subtitle}
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Daily &amp; Period Summary</CardTitle>
+          <CardTitle>{t.reports.summaryTitle}</CardTitle>
           <CardDescription>
-            Accounts for registered lunch breaks and additional time off entries.
+            {t.reports.summaryDescription}
           </CardDescription>
         </CardHeader>
         <CardContent className="text-sm text-slate-600 dark:text-slate-400">
-          Report tables and export actions will connect here once work session tracking endpoints are implemented.
+          {t.reports.placeholderBody}
         </CardContent>
       </Card>
     </div>

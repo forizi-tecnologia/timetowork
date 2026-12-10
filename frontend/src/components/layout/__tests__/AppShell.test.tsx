@@ -1,26 +1,145 @@
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
+import { NotificationProvider } from '@/contexts/NotificationContext';
 import { PreferencesProvider } from '@/contexts/PreferencesContext';
+import { AuthContext, type AuthContextValue } from '@/hooks/useAuth';
+import type { UserDto } from '@/types/auth';
 import { AppShell } from '../AppShell';
 
-describe('AppShell', () => {
-  it('should render primary navigation links, preference toggles, and content', () => {
-    render(
+const MOCK_USER: UserDto = {
+  id: 'user-1',
+  name: 'Alice Silva',
+  email: 'alice@example.com',
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
+
+function makeAuthValue(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
+  return {
+    user: MOCK_USER,
+    loading: false,
+    login: vi.fn(),
+    register: vi.fn(),
+    logout: vi.fn().mockResolvedValue(undefined),
+    setAuthenticatedUser: vi.fn(),
+    refreshUser: vi.fn().mockResolvedValue(MOCK_USER),
+    ...overrides,
+  };
+}
+
+function renderAppShell(authValue: AuthContextValue = makeAuthValue()) {
+  return render(
+    <I18nProvider>
       <PreferencesProvider>
-        <MemoryRouter initialEntries={['/']}>
-          <AppShell>
-            <div>Dashboard Content</div>
-          </AppShell>
-        </MemoryRouter>
-      </PreferencesProvider>,
-    );
+        <NotificationProvider>
+          <AuthContext.Provider value={authValue}>
+            <MemoryRouter initialEntries={['/tracking']}>
+              <Routes>
+                <Route
+                  path="/tracking"
+                  element={
+                    <AppShell>
+                      <div>Dashboard Content</div>
+                    </AppShell>
+                  }
+                />
+                <Route path="/login" element={<div>Login Page</div>} />
+              </Routes>
+            </MemoryRouter>
+          </AuthContext.Provider>
+        </NotificationProvider>
+      </PreferencesProvider>
+    </I18nProvider>,
+  );
+}
+
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+}
+
+describe('AppShell', () => {
+  let storage: Storage;
+
+  beforeEach(() => {
+    storage = createMemoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: storage,
+    });
+    storage.setItem(LOCALE_STORAGE_KEY, 'en-US');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('should render primary navigation links, toggles, authenticated user, and content', () => {
+    renderAppShell();
 
     expect(screen.getByText('Time to Work')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Time Tracking' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Time Tracking' })).toHaveAttribute('href', '/tracking');
     expect(screen.getByRole('link', { name: 'Work Schedule' })).toHaveAttribute('href', '/schedule');
     expect(screen.getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/reports');
     expect(screen.getByRole('button', { name: /Time format/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Switch language to Portuguese (Brazil)' }),
+    ).toHaveTextContent('EN-US');
+    expect(screen.getByText('Alice Silva')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.getByText('Dashboard Content')).toBeInTheDocument();
+  });
+
+  it('should toggle language between EN-US and PT-BR', async () => {
+    const user = userEvent.setup();
+    renderAppShell();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Switch language to Portuguese (Brazil)' }),
+    );
+
+    expect(screen.getByRole('link', { name: 'Registro de Ponto' })).toHaveAttribute(
+      'href',
+      '/tracking',
+    );
+    expect(screen.getByRole('link', { name: 'Jornada' })).toHaveAttribute('href', '/schedule');
+    expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute('href', '/reports');
+    expect(screen.getByRole('button', { name: 'Sair' })).toBeInTheDocument();
+  });
+
+  it('should call logout, show notification, and navigate to /login on Sign out', async () => {
+    const user = userEvent.setup();
+    const logoutMock = vi.fn().mockResolvedValue(undefined);
+    renderAppShell(makeAuthValue({ logout: logoutMock }));
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+
+    await waitFor(() => {
+      expect(logoutMock).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.getByText('Signed out.')).toBeInTheDocument();
+    expect(screen.getByText('Login Page')).toBeInTheDocument();
   });
 });

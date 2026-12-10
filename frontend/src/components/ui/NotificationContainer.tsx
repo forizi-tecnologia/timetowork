@@ -1,4 +1,8 @@
+import { useContext } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { I18nContext } from '@/hooks/useI18n';
+import { enUS } from '@/locales/en-US';
+import type { SupportedLocale } from '@/types/auth';
 import type { NotificationItem, NotificationTone } from '@/types/common';
 
 export interface NotificationContainerProps {
@@ -43,13 +47,22 @@ const TONE_ROLE: Record<NotificationTone, 'alert' | 'status'> = {
   info: 'status',
 };
 
+const REGION_LABEL: Record<SupportedLocale, string> = {
+  'en-US': 'Notifications',
+  'pt-BR': 'Notificações',
+};
+
 export function NotificationContainer({ notifications, onDismiss }: NotificationContainerProps) {
+  const i18n = useContext(I18nContext);
+  const t = i18n?.t ?? enUS;
+  const locale = i18n?.locale ?? 'en-US';
+
   if (notifications.length === 0) return null;
 
   return (
     <div
       aria-live="polite"
-      aria-label="Notifications"
+      aria-label={REGION_LABEL[locale]}
       className="fixed right-4 top-4 z-50 flex w-full max-w-sm flex-col gap-2.5"
     >
       {notifications.map(item => {
@@ -70,7 +83,7 @@ export function NotificationContainer({ notifications, onDismiss }: Notification
             <button
               type="button"
               onClick={() => onDismiss(item.id)}
-              aria-label="Dismiss notification"
+              aria-label={t.common.dismissNotification}
               className="rounded-md p-1 opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
             >
               <X className="h-4 w-4" aria-hidden="true" />

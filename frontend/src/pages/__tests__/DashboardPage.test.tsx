@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
 import { LoadingProvider } from '@/contexts/LoadingContext';
 import { NotificationProvider } from '@/contexts/NotificationContext';
 import { PreferencesProvider } from '@/contexts/PreferencesContext';
@@ -76,22 +77,61 @@ function makeSession(overrides: Partial<WorkSessionDto> = {}): WorkSessionDto {
 
 function renderDashboard() {
   return render(
-    <PreferencesProvider>
-      <NotificationProvider>
-        <LoadingProvider>
-          <DashboardPage />
-        </LoadingProvider>
-      </NotificationProvider>
-    </PreferencesProvider>,
+    <I18nProvider>
+      <PreferencesProvider>
+        <NotificationProvider>
+          <LoadingProvider>
+            <DashboardPage />
+          </LoadingProvider>
+        </NotificationProvider>
+      </PreferencesProvider>
+    </I18nProvider>,
   );
 }
 
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+}
+
 describe('DashboardPage', () => {
+  let storage: Storage;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    storage = createMemoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: storage,
+    });
+    storage.setItem(LOCALE_STORAGE_KEY, 'en-US');
     vi.mocked(scheduleService.getSchedule).mockResolvedValue(DEFAULT_SCHEDULE);
     vi.mocked(sessionService.getByDate).mockResolvedValue(makeSession({ id: null }));
     vi.mocked(sessionService.getBalance).mockResolvedValue(makeBalance());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('should render daily summary and monthly totals in the summary card without header chips', async () => {
@@ -311,5 +351,29 @@ describe('DashboardPage', () => {
 
     expect(screen.getByText('10:00 – 10:45')).toBeInTheDocument();
     expect(screen.getByText('Doctor')).toBeInTheDocument();
+  });
+
+  it('should render localized Portuguese (pt-BR) labels when pt-BR locale is active', async () => {
+    storage.setItem(LOCALE_STORAGE_KEY, 'pt-BR');
+    vi.mocked(sessionService.getBalance).mockResolvedValue(
+      makeBalance({ completedDays: 3, extraMinutes: 30, owedMinutes: 0 }),
+    );
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+      }),
+    );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByText('Resumo do Dia')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { name: 'Registro de Ponto' })).toBeInTheDocument();
+    expect(screen.getByText('Manhã')).toBeInTheDocument();
+    expect(screen.getByText('Tarde')).toBeInTheDocument();
+    expect(screen.getByText('Trabalhado')).toBeInTheDocument();
+    expect(screen.getByText('3 dias')).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma ausência registrada')).toBeInTheDocument();
   });
 });

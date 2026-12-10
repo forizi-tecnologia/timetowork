@@ -1,4 +1,6 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useContext, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { I18nContext } from '@/hooks/useI18n';
+import { enUS } from '@/locales/en-US';
 import { LoadingSpinner } from './LoadingSpinner';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
@@ -38,6 +40,7 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
+  const t = useContext(I18nContext)?.t ?? enUS;
   const isDisabled = disabled || loading;
 
   return (
@@ -48,7 +51,7 @@ export function Button({
       className={`inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-obsidian-950 disabled:cursor-not-allowed ${VARIANT_CLASSES[variant]} ${SIZE_CLASSES[size]} ${className}`}
       {...rest}
     >
-      {loading && <LoadingSpinner size="sm" label="Processing" />}
+      {loading && <LoadingSpinner size="sm" label={t.common.processing} />}
       {children}
     </button>
   );

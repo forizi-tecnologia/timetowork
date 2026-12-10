@@ -1,13 +1,14 @@
 import { Clock, Coffee, Lock, LogOut, Play, Unlock } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, ConfirmDialog, Input, Modal, TimeInput } from '@/components/ui';
 import { DailySummaryCard } from '@/components/work/DailySummaryCard';
 import { TimeOffBar } from '@/components/work/TimeOffBar';
 import { WorkdayCard } from '@/components/work/WorkdayCard';
+import { useI18n } from '@/hooks/useI18n';
 import { useLoading } from '@/hooks/useLoading';
 import { useNotification } from '@/hooks/useNotification';
 import { usePreferences } from '@/hooks/usePreferences';
-import { extractApiErrorMessage } from '@/services/apiClient';
+import { interpolate, type TranslationSchema } from '@/locales';
 import { scheduleService } from '@/services/scheduleService';
 import { sessionService } from '@/services/sessionService';
 import type { WorkBalanceDto, WorkScheduleDto, WorkSessionDto } from '@/types/work';
@@ -34,25 +35,17 @@ import {
   type WorkEventKey,
 } from '@/utils/timeTracking';
 
-interface TrackingStep {
+interface TrackingStepMeta {
   key: WorkEventKey;
-  label: string;
   icon: typeof Play;
 }
 
-const TRACKING_STEPS: TrackingStep[] = [
-  { key: 'start', label: 'Start', icon: Play },
-  { key: 'lunch', label: 'Lunch', icon: Coffee },
-  { key: 'return', label: 'Return', icon: Clock },
-  { key: 'end', label: 'End', icon: LogOut },
+const TRACKING_STEP_META: TrackingStepMeta[] = [
+  { key: 'start', icon: Play },
+  { key: 'lunch', icon: Coffee },
+  { key: 'return', icon: Clock },
+  { key: 'end', icon: LogOut },
 ];
-
-const STEP_LABELS: Record<WorkEventKey, string> = {
-  start: 'Start',
-  lunch: 'Lunch',
-  return: 'Return',
-  end: 'End',
-};
 
 const STEP_PAYLOAD_FIELD: Record<WorkEventKey, 'startTime' | 'lunchTime' | 'returnTime' | 'endTime'> = {
   start: 'startTime',
@@ -79,16 +72,21 @@ function computeIntervalMinutes(start: string, end: string): number | null {
   return endMin - startMin;
 }
 
-function formatAffectedSteps(keys: WorkEventKey[], includeTimeOff: boolean): string {
-  const labels = keys.map(key => STEP_LABELS[key]);
+function formatAffectedSteps(
+  keys: WorkEventKey[],
+  includeTimeOff: boolean,
+  dashboardDict: TranslationSchema['dashboard'],
+): string {
+  const labels = keys.map(key => dashboardDict.steps[key]);
 
-  if (includeTimeOff) labels.push('Time Off entries');
+  if (includeTimeOff) labels.push(dashboardDict.clearDialog.timeOffEntriesLabel);
 
   if (labels.length === 1) return labels[0];
 
-  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  if (labels.length === 2)
+    return `${labels[0]} ${dashboardDict.clearDialog.andConnector} ${labels[1]}`;
 
-  return `${labels.slice(0, -1).join(', ')}, and ${labels[labels.length - 1]}`;
+  return `${labels.slice(0, -1).join(', ')}, ${dashboardDict.clearDialog.andConnector} ${labels[labels.length - 1]}`;
 }
 
 function mapDtoToEvents(dto: WorkSessionDto): WorkDayEvents {
@@ -113,7 +111,13 @@ export function DashboardPage() {
   const notification = useNotification();
   const { showLoading, hideLoading } = useLoading();
   const { timeFormat } = usePreferences();
+  const { t, translateApiError } = useI18n();
+  const i18nRef = useRef({ t, translateApiError });
   const todayDate = useMemo(() => getTodayWorkDate(), []);
+
+  useEffect(() => {
+    i18nRef.current = { t, translateApiError };
+  }, [t, translateApiError]);
 
   const [selectedDate, setSelectedDate] = useState(todayDate);
   const [unlocked, setUnlocked] = useState(false);
@@ -169,7 +173,8 @@ export function DashboardPage() {
     let active = true;
 
     async function loadInitial() {
-      showLoading('Loading time tracking...');
+      const { t: dict, translateApiError: translateError } = i18nRef.current;
+      showLoading(dict.dashboard.loadingMessage);
       try {
         const [sessionDto, scheduleDto, balanceDto] = await Promise.all([
           sessionService.getByDate(selectedDate),
@@ -186,8 +191,8 @@ export function DashboardPage() {
         if (!active) return;
 
         notification.error(
-          'Unable to load work session.',
-          extractApiErrorMessage(error, 'Verify the API server is running.'),
+          dict.dashboard.loadErrorTitle,
+          translateError(error, dict.dashboard.loadErrorFallback),
         );
       } finally {
         if (active) hideLoading();
@@ -252,13 +257,18 @@ export function DashboardPage() {
 
   const timeOffSummary = useMemo(() => {
     if (activeTimeOffStart)
-      return `Active since ${formatDisplayTime(activeTimeOffStart, timeFormat)}`;
+      return interpolate(t.dashboard.timeOff.activeSince, {
+        time: formatDisplayTime(activeTimeOffStart, timeFormat),
+      });
 
-    if (timeOffs.length === 0) return 'No time off recorded';
+    if (timeOffs.length === 0) return t.dashboard.timeOff.noneRecorded;
 
-    const label = timeOffs.length === 1 ? '1 entry' : `${timeOffs.length} entries`;
+    const label =
+      timeOffs.length === 1
+        ? t.dashboard.timeOff.oneEntry
+        : interpolate(t.dashboard.timeOff.manyEntries, { count: timeOffs.length });
     return `${label} · ${formatDuration(totalTimeOffMinutes)}`;
-  }, [activeTimeOffStart, timeFormat, timeOffs.length, totalTimeOffMinutes]);
+  }, [activeTimeOffStart, t, timeFormat, timeOffs.length, totalTimeOffMinutes]);
 
   const clearConfirmMessage = useMemo(() => {
     if (!pendingClearStep) return '';
@@ -267,19 +277,27 @@ export function DashboardPage() {
     const subsequent = affected.slice(1);
     const clearsTimeOff =
       pendingClearStep === 'start' && (timeOffs.length > 0 || activeTimeOffStart !== null);
-    const cascadeList = formatAffectedSteps(subsequent, clearsTimeOff);
-    return `Clearing ${STEP_LABELS[pendingClearStep]} will also delete ${cascadeList}. Do you want to continue?`;
-  }, [activeTimeOffStart, events, pendingClearStep, timeOffs.length]);
+    const cascadeList = formatAffectedSteps(subsequent, clearsTimeOff, t.dashboard);
+    return interpolate(t.dashboard.clearDialog.message, {
+      step: t.dashboard.steps[pendingClearStep],
+      cascade: cascadeList,
+    });
+  }, [activeTimeOffStart, events, pendingClearStep, t.dashboard, timeOffs.length]);
 
   async function handleRecordStepNow(stepKey: WorkEventKey): Promise<void> {
     if (submitting || locked) return;
 
     const now = getCurrentTimeHHMM();
     const candidate: WorkDayEvents = { ...events, [stepKey]: now };
-    const validationError = validateWorkEvents(candidate, minLunchMinutes);
+    const validationError = validateWorkEvents(
+      candidate,
+      minLunchMinutes,
+      t.dashboard.validation,
+      t.dashboard.steps,
+    );
 
     if (validationError) {
-      notification.warning('Invalid time sequence.', validationError);
+      notification.warning(t.dashboard.notifications.invalidSequenceTitle, validationError);
       return;
     }
 
@@ -290,11 +308,11 @@ export function DashboardPage() {
       });
       applySessionDto(updated);
       await refreshBalance();
-      notification.success('Time entry saved.');
+      notification.success(t.dashboard.notifications.timeEntrySaved);
     } catch (error) {
       notification.error(
-        'Unable to save time entry.',
-        extractApiErrorMessage(error, 'Please try again.'),
+        t.dashboard.notifications.timeEntrySaveErrorTitle,
+        translateApiError(error, t.dashboard.notifications.genericRetry),
       );
     } finally {
       setSubmitting(false);
@@ -320,15 +338,20 @@ export function DashboardPage() {
 
     if (!editingStep || submitting || locked) return;
 
-    const stepLabel = STEP_LABELS[editingStep];
+    const stepLabel = t.dashboard.steps[editingStep];
 
     if (!manualStepTime.trim()) {
-      setStepError(`${stepLabel} time is required.`);
+      setStepError(interpolate(t.dashboard.stepModal.requiredError, { step: stepLabel }));
       return;
     }
 
     const candidate: WorkDayEvents = { ...events, [editingStep]: manualStepTime };
-    const validationError = validateWorkEvents(candidate, minLunchMinutes);
+    const validationError = validateWorkEvents(
+      candidate,
+      minLunchMinutes,
+      t.dashboard.validation,
+      t.dashboard.steps,
+    );
 
     if (validationError) {
       setStepError(validationError);
@@ -343,9 +366,9 @@ export function DashboardPage() {
       applySessionDto(updated);
       await refreshBalance();
       handleCloseStepModal();
-      notification.success('Time entry saved.');
+      notification.success(t.dashboard.notifications.timeEntrySaved);
     } catch (error) {
-      setStepError(extractApiErrorMessage(error, 'Unable to save time entry.'));
+      setStepError(translateApiError(error, t.dashboard.stepModal.saveErrorFallback));
     } finally {
       setSubmitting(false);
     }
@@ -363,11 +386,11 @@ export function DashboardPage() {
 
       setPendingClearStep(null);
       await refreshBalance();
-      notification.success('Time entry cleared.');
+      notification.success(t.dashboard.notifications.timeEntryCleared);
     } catch (error) {
       notification.error(
-        'Unable to clear time entry.',
-        extractApiErrorMessage(error, 'Please try again.'),
+        t.dashboard.notifications.timeEntryClearErrorTitle,
+        translateApiError(error, t.dashboard.notifications.genericRetry),
       );
     } finally {
       setSubmitting(false);
@@ -396,15 +419,20 @@ export function DashboardPage() {
     if (!activeTimeOffStart) {
       if (!events.start) {
         notification.warning(
-          'Workday not started.',
-          'Register your workday start time before starting time off.',
+          t.dashboard.notifications.workdayNotStartedTitle,
+          t.dashboard.notifications.workdayNotStartedMessage,
         );
         return;
       }
 
       const now = getCurrentTimeHHMM();
       setActiveTimeOffStart(now);
-      notification.info('Time off started.', `Started at ${formatDisplayTime(now, timeFormat)}.`);
+      notification.info(
+        t.dashboard.notifications.timeOffStartedTitle,
+        interpolate(t.dashboard.notifications.timeOffStartedMessage, {
+          time: formatDisplayTime(now, timeFormat),
+        }),
+      );
       return;
     }
 
@@ -413,6 +441,7 @@ export function DashboardPage() {
       { start: activeTimeOffStart, end: now },
       events,
       timeOffs,
+      t.dashboard.validation,
     );
 
     if (validationError) {
@@ -441,11 +470,11 @@ export function DashboardPage() {
       ]);
       setActiveTimeOffStart(null);
       await refreshBalance();
-      notification.success('Time off saved.');
+      notification.success(t.dashboard.notifications.timeOffSaved);
     } catch (error) {
       notification.error(
-        'Unable to save time off.',
-        extractApiErrorMessage(error, 'Please try again.'),
+        t.dashboard.notifications.timeOffSaveErrorTitle,
+        translateApiError(error, t.dashboard.notifications.genericRetry),
       );
     } finally {
       setSubmitting(false);
@@ -461,6 +490,7 @@ export function DashboardPage() {
       { start: timeOffStartInput, end: timeOffEndInput },
       events,
       timeOffs,
+      t.dashboard.validation,
     );
 
     if (validationError) {
@@ -469,7 +499,9 @@ export function DashboardPage() {
     }
 
     if (timeOffReasonInput.trim().length > TIME_OFF_REASON_MAX_LENGTH) {
-      setTimeOffError(`Time off reason must be at most ${TIME_OFF_REASON_MAX_LENGTH} characters.`);
+      setTimeOffError(
+        interpolate(t.dashboard.timeOff.reasonMaxLengthError, { max: TIME_OFF_REASON_MAX_LENGTH }),
+      );
       return;
     }
 
@@ -495,9 +527,9 @@ export function DashboardPage() {
       setTimeOffReasonInput('');
       setTimeOffError('');
       await refreshBalance();
-      notification.success('Time off saved.');
+      notification.success(t.dashboard.notifications.timeOffSaved);
     } catch (error) {
-      setTimeOffError(extractApiErrorMessage(error, 'Unable to save time off.'));
+      setTimeOffError(translateApiError(error, t.dashboard.timeOff.saveErrorFallback));
     } finally {
       setSubmitting(false);
     }
@@ -531,6 +563,7 @@ export function DashboardPage() {
       { start: editTimeOffStart, end: editTimeOffEnd },
       events,
       otherEntries,
+      t.dashboard.validation,
     );
 
     if (validationError) {
@@ -540,7 +573,7 @@ export function DashboardPage() {
 
     if (editTimeOffReason.trim().length > TIME_OFF_REASON_MAX_LENGTH) {
       setEditTimeOffError(
-        `Time off reason must be at most ${TIME_OFF_REASON_MAX_LENGTH} characters.`,
+        interpolate(t.dashboard.timeOff.reasonMaxLengthError, { max: TIME_OFF_REASON_MAX_LENGTH }),
       );
       return;
     }
@@ -567,9 +600,9 @@ export function DashboardPage() {
       );
       handleCloseEditTimeOff();
       await refreshBalance();
-      notification.success('Time off updated.');
+      notification.success(t.dashboard.notifications.timeOffUpdated);
     } catch (error) {
-      setEditTimeOffError(extractApiErrorMessage(error, 'Unable to update time off.'));
+      setEditTimeOffError(translateApiError(error, t.dashboard.timeOff.updateErrorFallback));
     } finally {
       setSubmitting(false);
     }
@@ -583,29 +616,35 @@ export function DashboardPage() {
       await sessionService.removeTimeOff(id);
       setTimeOffs(prev => prev.filter(entry => entry.id !== id));
       await refreshBalance();
-      notification.success('Time off removed.');
+      notification.success(t.dashboard.notifications.timeOffRemoved);
     } catch (error) {
       notification.error(
-        'Unable to remove time off.',
-        extractApiErrorMessage(error, 'Please try again.'),
+        t.dashboard.notifications.timeOffRemoveErrorTitle,
+        translateApiError(error, t.dashboard.notifications.genericRetry),
       );
     } finally {
       setSubmitting(false);
     }
   }
 
-  const pageHeading = viewingToday ? 'Time Tracking' : 'Workday Log';
+  const pageHeading = viewingToday ? t.dashboard.headingToday : t.dashboard.headingHistory;
   const showLockToggle = !viewingToday;
   const lockButtonVariant = locked ? 'secondary' : 'primary';
-  const lockButtonAriaLabel = locked ? 'Unlock day for editing' : 'Lock day';
-  const lockButtonLabel = locked ? 'Unlock' : 'Lock';
+  const lockButtonAriaLabel = locked ? t.dashboard.unlockAriaLabel : t.dashboard.lockAriaLabel;
+  const lockButtonLabel = locked ? t.dashboard.unlockLabel : t.dashboard.lockLabel;
   const LockIcon = locked ? Lock : Unlock;
   const expectedFinishLabel = formatDisplayTime(expectedFinish, timeFormat);
 
-  const editingStepLabel = editingStep ? STEP_LABELS[editingStep] : 'Time';
-  const modalActionPrefix = editingStep && events[editingStep] === null ? 'Set' : 'Edit';
-  const modalTitle = `${modalActionPrefix} ${editingStepLabel} time`;
-  const clearModalTitle = `Clear ${pendingClearStep ? STEP_LABELS[pendingClearStep] : ''} time`;
+  const editingStepLabel = editingStep ? t.dashboard.steps[editingStep] : '';
+  const modalTitle = editingStep
+    ? interpolate(
+        events[editingStep] === null ? t.dashboard.stepModal.setTitle : t.dashboard.stepModal.editTitle,
+        { step: editingStepLabel },
+      )
+    : '';
+  const clearModalTitle = pendingClearStep
+    ? interpolate(t.dashboard.clearDialog.title, { step: t.dashboard.steps[pendingClearStep] })
+    : '';
   const editTimeOffDurationLabel =
     editTimeOffDurationMinutes !== null ? formatDuration(editTimeOffDurationMinutes) : '--';
 
@@ -620,7 +659,7 @@ export function DashboardPage() {
           <input
             type="date"
             autoComplete="off"
-            aria-label="Select work date"
+            aria-label={t.dashboard.selectDateLabel}
             value={selectedDate}
             onChange={e => handleDateChange(e.target.value)}
             className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-2xs transition-colors focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-100 dark:focus:border-sky-400"
@@ -641,7 +680,9 @@ export function DashboardPage() {
         </div>
 
         <div className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm shadow-2xs sm:self-auto dark:border-slate-800 dark:bg-obsidian-900">
-          <span className="text-slate-500 dark:text-slate-400">Expected finish:</span>
+          <span className="text-slate-500 dark:text-slate-400">
+            {t.dashboard.expectedFinishLabel}
+          </span>
           <span className="font-semibold tabular-nums text-slate-900 dark:text-sky-400">
             {expectedFinishLabel}
           </span>
@@ -649,10 +690,10 @@ export function DashboardPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {TRACKING_STEPS.map(step => (
+        {TRACKING_STEP_META.map(step => (
           <WorkdayCard
             key={step.key}
-            label={step.label}
+            label={t.dashboard.steps[step.key]}
             icon={step.icon}
             recordedValue={events[step.key]}
             timeFormat={timeFormat}
@@ -714,7 +755,7 @@ export function DashboardPage() {
           className="space-y-3"
         >
           <TimeInput
-            label={`${editingStepLabel} time`}
+            label={interpolate(t.dashboard.stepModal.inputLabel, { step: editingStepLabel })}
             required
             hideLabel
             autoFocus
@@ -732,7 +773,7 @@ export function DashboardPage() {
 
       <Modal
         open={editingTimeOffId !== null}
-        title="Edit Time Off"
+        title={t.dashboard.timeOff.editModalTitle}
         onClose={handleCloseEditTimeOff}
         formId="edit-time-off-form"
         saving={submitting}
@@ -746,7 +787,7 @@ export function DashboardPage() {
         >
           <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
             <TimeInput
-              label="Start time"
+              label={t.dashboard.timeOff.startTimeLabel}
               required
               autoFocus
               timeFormat={timeFormat}
@@ -757,7 +798,7 @@ export function DashboardPage() {
               }}
             />
             <TimeInput
-              label="End time"
+              label={t.dashboard.timeOff.endTimeLabel}
               required
               timeFormat={timeFormat}
               value={editTimeOffEnd}
@@ -768,7 +809,7 @@ export function DashboardPage() {
             />
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Duration
+                {t.dashboard.timeOff.durationLabel}
               </span>
               <div className="flex h-[38px] min-w-[72px] items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm font-semibold tabular-nums text-slate-700 dark:border-slate-700/80 dark:bg-obsidian-950/70 dark:text-sky-400">
                 {editTimeOffDurationLabel}
@@ -777,10 +818,11 @@ export function DashboardPage() {
           </div>
 
           <Input
-            label="Reason"
+            label={t.dashboard.timeOff.reasonLabel}
             type="text"
+            autoComplete="off"
             maxLength={TIME_OFF_REASON_MAX_LENGTH}
-            placeholder="Optional note (max 100 chars)"
+            placeholder={t.dashboard.timeOff.reasonPlaceholder}
             value={editTimeOffReason}
             onChange={e => setEditTimeOffReason(e.target.value)}
           />
@@ -797,8 +839,8 @@ export function DashboardPage() {
         open={pendingClearStep !== null}
         title={clearModalTitle}
         message={clearConfirmMessage}
-        confirmLabel="Clear timers"
-        cancelLabel="Cancel"
+        confirmLabel={t.common.clearTimers}
+        cancelLabel={t.common.cancel}
         confirmVariant="danger"
         loading={submitting}
         onConfirm={() => {

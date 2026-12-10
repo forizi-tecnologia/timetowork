@@ -10,7 +10,9 @@ import {
 } from 'lucide-react';
 import { type FormEvent } from 'react';
 import { Button, Card, Input, TimeInput } from '@/components/ui';
+import { useI18n } from '@/hooks/useI18n';
 import type { TimeFormat } from '@/hooks/usePreferences';
+import { interpolate } from '@/locales';
 import {
   TIME_OFF_REASON_MAX_LENGTH,
   formatDisplayTime,
@@ -66,8 +68,9 @@ export function TimeOffBar({
   onEditEntry,
   onRemoveEntry,
 }: TimeOffBarProps) {
+  const { t } = useI18n();
   const timerVariant = activeTimer ? 'danger' : 'primary';
-  const timerLabel = activeTimer ? 'Stop' : 'Start';
+  const timerLabel = activeTimer ? t.dashboard.timeOff.stopButton : t.dashboard.timeOff.startButton;
   const TimerIcon = activeTimer ? Square : Play;
   const ExpandChevron = expanded ? ChevronUp : ChevronDown;
   const durationLabel =
@@ -84,7 +87,7 @@ export function TimeOffBar({
           </span>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
             <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Time Off
+              {t.dashboard.timeOff.title}
             </span>
             <span className="text-sm text-slate-500 dark:text-slate-400">{summary}</span>
           </div>
@@ -108,7 +111,7 @@ export function TimeOffBar({
             aria-expanded={expanded}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Manual</span>
+            <span>{t.dashboard.timeOff.manualButton}</span>
             <ExpandChevron className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
         </div>
@@ -122,7 +125,7 @@ export function TimeOffBar({
             className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_1.2fr_auto] sm:items-end"
           >
             <TimeInput
-              label="Start time"
+              label={t.dashboard.timeOff.startTimeLabel}
               required
               disabled={locked}
               timeFormat={timeFormat}
@@ -130,7 +133,7 @@ export function TimeOffBar({
               onChange={onStartInputChange}
             />
             <TimeInput
-              label="End time"
+              label={t.dashboard.timeOff.endTimeLabel}
               required
               disabled={locked}
               timeFormat={timeFormat}
@@ -139,21 +142,21 @@ export function TimeOffBar({
             />
             <div className="flex flex-col gap-1.5">
               <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                Duration
+                {t.dashboard.timeOff.durationLabel}
               </span>
               <div
-                aria-label="Time off duration"
+                aria-label={t.dashboard.timeOff.durationAriaLabel}
                 className="flex h-[38px] min-w-[84px] items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold tabular-nums text-slate-700 dark:border-slate-700/80 dark:bg-obsidian-950/70 dark:text-sky-400"
               >
                 {durationLabel}
               </div>
             </div>
             <Input
-              label="Reason"
+              label={t.dashboard.timeOff.reasonLabel}
               type="text"
               disabled={locked}
               maxLength={TIME_OFF_REASON_MAX_LENGTH}
-              placeholder="Optional note (max 100 chars)"
+              placeholder={t.dashboard.timeOff.reasonPlaceholder}
               value={reasonInput}
               onChange={e => onReasonInputChange(e.target.value)}
             />
@@ -164,7 +167,7 @@ export function TimeOffBar({
               loading={submitting}
               className="w-full sm:w-auto"
             >
-              Save time off
+              {t.dashboard.timeOff.saveButton}
             </Button>
           </form>
 
@@ -203,8 +206,11 @@ export function TimeOffBar({
                         size="sm"
                         disabled={actionDisabled}
                         onClick={() => onEditEntry(entry)}
-                        aria-label={`Edit time off ${entry.start} to ${entry.end}`}
-                        title="Edit time off"
+                        aria-label={interpolate(t.dashboard.timeOff.editAriaLabel, {
+                          start: entry.start,
+                          end: entry.end,
+                        })}
+                        title={t.dashboard.timeOff.editTitle}
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       </Button>
@@ -213,8 +219,11 @@ export function TimeOffBar({
                         size="sm"
                         disabled={actionDisabled}
                         onClick={() => onRemoveEntry(entry.id)}
-                        aria-label={`Remove time off ${entry.start} to ${entry.end}`}
-                        title="Remove time off"
+                        aria-label={interpolate(t.dashboard.timeOff.removeAriaLabel, {
+                          start: entry.start,
+                          end: entry.end,
+                        })}
+                        title={t.dashboard.timeOff.removeTitle}
                       >
                         <Trash2
                           className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400"

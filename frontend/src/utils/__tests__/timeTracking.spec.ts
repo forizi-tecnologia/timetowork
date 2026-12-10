@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ptBR } from '@/locales/pt-BR';
 import {
   calculateDailySummary,
   calculateExpectedFinish,
@@ -44,6 +45,19 @@ describe('timeTracking utils', () => {
 
       expect(validateWorkEvents(invalid, 60)).toBe('Lunch duration must be at least 1h.');
     });
+
+    it('should support localized validation messages when provided', () => {
+      const invalid: WorkDayEvents = {
+        start: '12:30',
+        lunch: '12:00',
+        return: null,
+        end: null,
+      };
+
+      expect(validateWorkEvents(invalid, 60, ptBR.dashboard.validation, ptBR.dashboard.steps)).toBe(
+        ptBR.dashboard.validation.startBeforeLunch,
+      );
+    });
   });
 
   describe('validateTimeOffEntry', () => {
@@ -82,6 +96,17 @@ describe('timeTracking utils', () => {
       );
 
       expect(result).toBeNull();
+    });
+
+    it('should support localized time-off validation messages when provided', () => {
+      const result = validateTimeOffEntry(
+        { start: '11:45', end: '12:15' },
+        baseEvents,
+        [],
+        ptBR.dashboard.validation,
+      );
+
+      expect(result).toBe(ptBR.dashboard.validation.timeOffOverlapLunch);
     });
   });
 

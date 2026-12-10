@@ -1,6 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
 import { LoadingProvider } from '@/contexts/LoadingContext';
 import { NotificationProvider } from '@/contexts/NotificationContext';
 import { PreferencesProvider } from '@/contexts/PreferencesContext';
@@ -32,21 +33,60 @@ const INITIAL_SCHEDULE: WorkScheduleDto = {
 
 function renderSchedulePage() {
   return render(
-    <PreferencesProvider>
-      <NotificationProvider>
-        <LoadingProvider>
-          <SchedulePage />
-        </LoadingProvider>
-      </NotificationProvider>
-    </PreferencesProvider>,
+    <I18nProvider>
+      <PreferencesProvider>
+        <NotificationProvider>
+          <LoadingProvider>
+            <SchedulePage />
+          </LoadingProvider>
+        </NotificationProvider>
+      </PreferencesProvider>
+    </I18nProvider>,
   );
 }
 
+function createMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  return {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+}
+
 describe('SchedulePage', () => {
+  let storage: Storage;
+
   beforeEach(() => {
     vi.clearAllMocks();
+    storage = createMemoryStorage();
+    vi.stubGlobal('localStorage', storage);
+    Object.defineProperty(window, 'localStorage', {
+      configurable: true,
+      value: storage,
+    });
+    storage.setItem(LOCALE_STORAGE_KEY, 'en-US');
     vi.mocked(scheduleService.getSchedule).mockResolvedValue(INITIAL_SCHEDULE);
     vi.mocked(scheduleService.updateSchedule).mockResolvedValue(INITIAL_SCHEDULE);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it('should render non-editable timezone select, weekdays starting Sunday, and no Schedule type select', async () => {
@@ -97,5 +137,28 @@ describe('SchedulePage', () => {
         }),
       );
     });
+  });
+
+  it('should render localized Portuguese (pt-BR) labels and Sunday-first weekdays', async () => {
+    storage.setItem(LOCALE_STORAGE_KEY, 'pt-BR');
+    renderSchedulePage();
+
+    expect(await screen.findByRole('heading', { name: 'Jornada de Trabalho' })).toBeInTheDocument();
+    expect(screen.getByText('Preferências de Exibição')).toBeInTheDocument();
+    expect(screen.getByText('Configuração da Jornada')).toBeInTheDocument();
+
+    const weekdayButtons = screen.getAllByRole('button', {
+      name: /^(Dom|Seg|Ter|Qua|Qui|Sex|Sáb)$/,
+    });
+    expect(weekdayButtons.map(btn => btn.textContent)).toEqual([
+      'Dom',
+      'Seg',
+      'Ter',
+      'Qua',
+      'Qui',
+      'Sex',
+      'Sáb',
+    ]);
+    expect(screen.getByRole('button', { name: 'Salvar jornada de trabalho' })).toBeInTheDocument();
   });
 });
