@@ -26,6 +26,12 @@ export class UnauthorizedError extends AppError {
   }
 }
 
+export class ForbiddenError extends AppError {
+  constructor(message = 'Access forbidden.', code = 'FORBIDDEN', params?: ErrorParams) {
+    super(message, 403, code, params);
+  }
+}
+
 export class NotFoundError extends AppError {
   constructor(message = 'Resource not found.', code = 'NOT_FOUND', params?: ErrorParams) {
     super(message, 404, code, params);

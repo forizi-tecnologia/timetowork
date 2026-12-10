@@ -36,6 +36,8 @@ class InMemoryAuthRepository implements IAuthRepository {
       email: input.email,
       name: input.name,
       passwordHash: input.passwordHash,
+      rules: 0,
+      lastLoginAt: now,
       createdAt: now,
       updatedAt: now,
     };
@@ -161,6 +163,18 @@ class InMemoryAuthRepository implements IAuthRepository {
 
     this.users[userIndex] = updatedUser;
     return updatedUser;
+  }
+
+  async updateLastLoginAt(userId: string, loggedInAt: Date): Promise<void> {
+    const userIndex = this.users.findIndex(u => u.id === userId);
+
+    if (userIndex === -1) return;
+
+    this.users[userIndex] = {
+      ...this.users[userIndex],
+      lastLoginAt: loggedInAt,
+      updatedAt: loggedInAt,
+    };
   }
 
   async updatePasswordAndRotateSession(
@@ -331,13 +345,16 @@ describe('Auth routes & requireAuth protection', () => {
       password: 'Password1!',
       confirmPassword: 'Password1!',
       acceptedTerms: true,
+      rules: 1,
     });
 
     expect(successRes.status).toBe(201);
     expect(successRes.body.user).toMatchObject({
       name: 'Alice Silva',
       email: 'alice@example.com',
+      rules: 0,
     });
+    expect(typeof successRes.body.user.lastLoginAt).toBe('string');
     expect(successRes.body.user.passwordHash).toBeUndefined();
     expect(authRepository.defaultSchedulesCreatedFor).toEqual([successRes.body.user.id]);
 
@@ -395,6 +412,8 @@ describe('Auth routes & requireAuth protection', () => {
 
     expect(loginRes.status).toBe(200);
     expect(loginRes.body.user.email).toBe('bruno@example.com');
+    expect(loginRes.body.user.rules).toBe(0);
+    expect(typeof loginRes.body.user.lastLoginAt).toBe('string');
     expect(loginRes.body.user.passwordHash).toBeUndefined();
 
     const cookie = extractSessionCookie(loginRes.headers['set-cookie']);

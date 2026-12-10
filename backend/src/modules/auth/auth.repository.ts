@@ -52,6 +52,7 @@ export interface IAuthRepository {
   findResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | null>;
   completePasswordReset(input: CompletePasswordResetInput): Promise<User>;
   updateUserName(userId: string, name: string): Promise<User | null>;
+  updateLastLoginAt(userId: string, loggedInAt: Date): Promise<void>;
   updatePasswordAndRotateSession(input: UpdatePasswordAndRotateSessionInput): Promise<User | null>;
   deleteUserById(userId: string): Promise<boolean>;
 }
@@ -76,6 +77,7 @@ export class AuthRepository implements IAuthRepository {
           name: input.name,
           email: input.email,
           passwordHash: input.passwordHash,
+          lastLoginAt: new Date(),
         },
       });
 
@@ -232,6 +234,13 @@ export class AuthRepository implements IAuthRepository {
 
       throw error;
     }
+  }
+
+  async updateLastLoginAt(userId: string, loggedInAt: Date): Promise<void> {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { lastLoginAt: loggedInAt },
+    });
   }
 
   async updatePasswordAndRotateSession(

@@ -13,6 +13,11 @@ export interface IWorkSessionRepository {
     startDate: Date,
     endDate: Date,
   ): Promise<WorkSessionWithTimeOffs[]>;
+  findAllInRange(
+    userId: string,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<WorkSessionWithTimeOffs[]>;
   upsertSession(
     userId: string,
     workDate: Date,
@@ -52,6 +57,25 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         workDate: { gte: startDate, lte: endDate },
         startTime: { not: null },
         endTime: { not: null },
+      },
+      include: {
+        timeOffs: {
+          orderBy: { startTime: 'asc' },
+        },
+      },
+      orderBy: { workDate: 'asc' },
+    });
+  }
+
+  async findAllInRange(
+    userId: string,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<WorkSessionWithTimeOffs[]> {
+    return prisma.workSession.findMany({
+      where: {
+        userId,
+        workDate: { gte: startDate, lte: endDate },
       },
       include: {
         timeOffs: {

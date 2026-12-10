@@ -110,6 +110,10 @@ export class AuthService {
     if (!passwordMatches)
       throw new UnauthorizedError('Invalid email or password.', 'AUTH_INVALID_CREDENTIALS');
 
+    const loggedInAt = new Date();
+
+    await this.authRepository.updateLastLoginAt(user.id, loggedInAt);
+
     const rawSessionToken = generateOpaqueToken();
     const expiresAt = getSessionExpiryDate();
 
@@ -120,7 +124,7 @@ export class AuthService {
     });
 
     return {
-      user: toUserDto(user),
+      user: toUserDto({ ...user, lastLoginAt: loggedInAt }),
       rawSessionToken,
       expiresAt,
     };

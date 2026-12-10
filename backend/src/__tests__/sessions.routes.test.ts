@@ -43,6 +43,7 @@ function buildEmptySessionRepo(): jest.Mocked<IWorkSessionRepository> {
   return {
     findByUserAndDate: jest.fn().mockResolvedValue(null),
     findCompletedInRange: jest.fn().mockResolvedValue([]),
+    findAllInRange: jest.fn().mockResolvedValue([]),
     upsertSession: jest.fn(),
     clearEvents: jest.fn(),
   };

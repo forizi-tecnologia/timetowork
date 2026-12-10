@@ -51,6 +51,11 @@ export function formatWorkDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
+export function getIsoWeekday(utcDate: Date): number {
+  const day = utcDate.getUTCDay();
+  return day === 0 ? 7 : day;
+}
+
 export function parseOptionalTimestamp(raw: unknown, fieldLabel: string): Date | null {
   if (raw === null || raw === undefined) return null;
 

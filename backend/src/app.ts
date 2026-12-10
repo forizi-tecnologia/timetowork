@@ -2,10 +2,14 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import { createAdminRouter } from './modules/admin/admin.routes';
+import type { IAdminRepository } from './modules/admin/admin.repository';
+import type { IErrorLogRepository } from './modules/admin/errorLog.repository';
 import { AuthRepository, type IAuthRepository } from './modules/auth/auth.repository';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createHealthRouter } from './modules/health/health.routes';
 import type { IHealthRepository } from './modules/health/health.repository';
+import { createReportsRouter } from './modules/reports/reports.routes';
 import { createScheduleRouter } from './modules/schedules/schedules.routes';
 import type { IWorkScheduleRepository } from './modules/schedules/schedules.repository';
 import { createSessionsRouter } from './modules/sessions/sessions.routes';
@@ -17,18 +21,24 @@ import {
 import type { ITimeOffRepository } from './modules/time-off/time-off.repository';
 import { env } from './shared/config/env';
 import type { IEmailSender } from './shared/email/email.types';
-import { errorHandler, notFoundHandler } from './shared/middleware/errorHandler';
+import { createErrorHandler, notFoundHandler } from './shared/middleware/errorHandler';
 import type { AuthRateLimitOptions } from './shared/middleware/rateLimit';
-import { createRequireAuthMiddleware } from './shared/middleware/userContext';
+import {
+  createRequireAdminMiddleware,
+  createRequireAuthMiddleware,
+} from './shared/middleware/userContext';
 
 export interface AppDependencies {
   healthRepository?: IHealthRepository;
   authRepository?: IAuthRepository;
+  adminRepository?: IAdminRepository;
+  errorLogRepository?: IErrorLogRepository;
   emailSender?: IEmailSender;
   scheduleRepository?: IWorkScheduleRepository;
   sessionRepository?: IWorkSessionRepository;
   timeOffRepository?: ITimeOffRepository;
   resolveTestUserId?: () => Promise<string>;
+  resolveTestUserRules?: () => Promise<number>;
   rateLimitOptions?: AuthRateLimitOptions;
 }
 
@@ -48,6 +58,7 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   const authRepository = deps.authRepository ?? new AuthRepository();
   const requireAuth = createRequireAuthMiddleware(authRepository, deps.resolveTestUserId);
+  const requireAdmin = createRequireAdminMiddleware(authRepository, deps.resolveTestUserRules);
 
   app.use('/api/health', createHealthRouter(deps.healthRepository));
   app.use(
@@ -76,9 +87,20 @@ export function createApp(deps: AppDependencies = {}): Express {
     requireAuth,
     createTimeOffRouter(deps.timeOffRepository, deps.sessionRepository),
   );
+  app.use(
+    '/api/reports',
+    requireAuth,
+    createReportsRouter(deps.sessionRepository, deps.scheduleRepository),
+  );
+  app.use(
+    '/api/admin',
+    requireAuth,
+    requireAdmin,
+    createAdminRouter(deps.adminRepository, deps.errorLogRepository),
+  );
 
   app.use(notFoundHandler);
-  app.use(errorHandler);
+  app.use(createErrorHandler(deps.errorLogRepository));
 
   return app;
 }

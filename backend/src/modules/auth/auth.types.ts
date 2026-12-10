@@ -5,6 +5,8 @@ export interface UserDto {
   id: string;
   email: string;
   name: string;
+  rules: number;
+  lastLoginAt: string | null;
   createdAt: string;
 }
 
@@ -63,6 +65,8 @@ export function toUserDto(user: User): UserDto {
     id: user.id,
     email: user.email,
     name: user.name,
+    rules: user.rules,
+    lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
     createdAt: user.createdAt.toISOString(),
   };
 }
