@@ -97,7 +97,8 @@ export default defineConfig({
         theme_color: '#0f172a',
         background_color: '#f8fafc',
         display: 'standalone',
-        start_url: '/',
+        scope: '/',
+        start_url: '/tracking',
         icons: [
           {
             src: '/icon-192.png',

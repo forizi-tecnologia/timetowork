@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
+import { LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
+import { useI18n } from '@/hooks/useI18n';
 import { AdminPage } from '@/pages/AdminPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { LandingPage } from '@/pages/LandingPage';
@@ -29,6 +31,36 @@ function ScrollToTop() {
   return null;
 }
 
+function isStandalonePwa(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  const standaloneMedia =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(display-mode: standalone)').matches;
+  const iosStandalone =
+    'standalone' in window.navigator &&
+    Boolean((window.navigator as Navigator & { standalone?: boolean }).standalone);
+
+  return standaloneMedia || iosStandalone;
+}
+
+function RootRouteView() {
+  const { user, loading } = useAuth();
+  const { t } = useI18n();
+
+  if (loading && isStandalonePwa())
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 px-4 text-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
+        <LoadingSpinner size="lg" label={t.auth.session.loadingUser} />
+        <p className="text-sm font-medium">{t.auth.session.loadingUser}</p>
+      </div>
+    );
+
+  if (user) return <Navigate to="/tracking" replace />;
+
+  return <LandingPage />;
+}
+
 function NotFoundRouteView() {
   const { user } = useAuth();
 
@@ -51,7 +83,7 @@ export function AppRoutes() {
     <>
       <ScrollToTop />
       <Routes>
-        <Route path="/" element={<LandingPage />} />
+        <Route path="/" element={<RootRouteView />} />
         <Route
           path="/login"
           element={
