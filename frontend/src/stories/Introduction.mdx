@@ -1,0 +1,138 @@
+import { Meta } from '@storybook/addon-docs/blocks';
+
+<Meta title="Design System/Overview & Standards" />
+
+# Time to Work — Design System (`/ui`)
+
+Documentação oficial de componentes, tokens visuais, internacionalização (`pt-BR` / `en-US`) e padrões obrigatórios de interface do **Time to Work** (Forizi).
+
+Use os controles da barra superior do Storybook para alternar entre **Theme (`Dark (Obsidian)` / `Light`)** e **Locale (`Português (Brasil)` / `English (US)`)** em qualquer componente.
+
+---
+
+## 1. Propósito & Regra de Ouro
+
+Toda nova tela, modal ou fluxo no frontend **deve reutilizar os primitivos documentados em `src/components/ui/`** em vez de criar `<button>`, `<input>`, `<select>`, diálogos ou overlays avulsos.
+
+- **Importação única**:
+
+```tsx
+import {
+  Button,
+  Input,
+  EmailInput,
+  PasswordInput,
+  Select,
+  TimeInput,
+  Card,
+  Modal,
+  ConfirmDialog,
+  LanguageToggle,
+} from '@/components/ui';
+```
+
+- **Arquitetura de camadas**:
+
+```text
+Page / Component -> Hook / Context -> Service -> apiClient (Axios)
+```
+
+*(Nunca chamar Axios diretamente dentro de componentes visuais.)*
+
+---
+
+## 2. Identidade Visual & Tokens (`index.css`)
+
+<table>
+  <thead>
+    <tr>
+      <th>Token / Classe</th>
+      <th>Uso</th>
+      <th>Valor</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>bg-obsidian-950</code></td>
+      <td>Fundo principal (Dark Mode)</td>
+      <td><span style={{ display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', backgroundColor: '#0b0f19', border: '1px solid #334155', verticalAlign: 'middle', marginRight: '6px' }} /><code>#0b0f19</code></td>
+    </tr>
+    <tr>
+      <td><code>bg-obsidian-900</code></td>
+      <td>Superfície de cards, modais e headers (Dark Mode)</td>
+      <td><span style={{ display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', backgroundColor: '#111827', border: '1px solid #334155', verticalAlign: 'middle', marginRight: '6px' }} /><code>#111827</code></td>
+    </tr>
+    <tr>
+      <td><code>bg-obsidian-800</code></td>
+      <td>Inputs, botões secundários e hover (Dark Mode)</td>
+      <td><span style={{ display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', backgroundColor: '#1f2937', border: '1px solid #334155', verticalAlign: 'middle', marginRight: '6px' }} /><code>#1f2937</code></td>
+    </tr>
+    <tr>
+      <td><code>bg-slate-50</code> / <code>bg-white</code></td>
+      <td>Fundo e cards (Light Mode)</td>
+      <td><code>#f8fafc</code> / <code>#ffffff</code></td>
+    </tr>
+    <tr>
+      <td><code>sky-600</code> / <code>sky-400</code></td>
+      <td>Ação primária, foco e destaques</td>
+      <td><span style={{ display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', backgroundColor: '#0284c7', verticalAlign: 'middle', marginRight: '6px' }} /><code>#0284c7</code> / <code>#38bdf8</code></td>
+    </tr>
+    <tr>
+      <td><code>emerald-600</code> / <code>emerald-400</code></td>
+      <td>Status positivo, horas extras e conclusão</td>
+      <td><span style={{ display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', backgroundColor: '#059669', verticalAlign: 'middle', marginRight: '6px' }} /><code>#059669</code> / <code>#34d399</code></td>
+    </tr>
+    <tr>
+      <td><code>amber-600</code> / <code>amber-400</code></td>
+      <td>Alertas, ausências e horas devidas</td>
+      <td><span style={{ display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', backgroundColor: '#d97706', verticalAlign: 'middle', marginRight: '6px' }} /><code>#d97706</code> / <code>#fbbf24</code></td>
+    </tr>
+    <tr>
+      <td><code>rose-600</code> / <code>rose-400</code></td>
+      <td>Ações destrutivas, obrigatoriedade (<code>*</code>) e erros</td>
+      <td><span style={{ display: 'inline-block', width: '12px', height: '12px', borderRadius: '3px', backgroundColor: '#e11d48', verticalAlign: 'middle', marginRight: '6px' }} /><code>#e11d48</code> / <code>#fb7185</code></td>
+    </tr>
+  </tbody>
+</table>
+
+---
+
+## 3. Internacionalização (`pt-BR` & `en-US`)
+
+- **Esquema tipado**: `TranslationSchema` (`src/locales/types.ts`) garante paridade de 100% entre `en-US.ts` e `pt-BR.ts` em tempo de compilação (`tsc`).
+- **Detecção automática**:
+  1. Lê `localStorage.getItem('ttw_locale')`.
+  2. Se ausente, verifica `navigator.languages` / `navigator.language`: idiomas começando com `pt` selecionam `pt-BR`; demais usam `en-US`.
+  3. Atualiza `document.documentElement.lang` automaticamente.
+- **Tradução de erros da API**: Use `translateApiError(error, fallback)` (`useI18n()`) para mapear códigos estruturados do backend (`AUTH_*`, `SESSION_*`, `TIME_OFF_*`, `SCHEDULE_*`) com interpolação de parâmetros (`{minLunchMinutes}`).
+
+---
+
+## 4. Mensagens de Feedback, Validação e Padrões Obrigatórios
+
+### Proibição absoluta em mensagens de sucesso
+
+<blockquote>
+  <strong>Terminantemente proibido</strong> usar as expressões <strong>"com sucesso"</strong> ou <strong>"successfully"</strong> em qualquer notificação, alerta ou texto de confirmação. A cor verde e o ícone de confirmação já comunicam o êxito da operação.
+</blockquote>
+
+- **Sempre específico à entidade/ação** (nunca genérico como `"Salvo."` ou `"Saved."`):
+  - `"Registro de ponto salvo."` / `"Time entry saved."`
+  - `"Jornada de trabalho salva."` / `"Work schedule saved."`
+  - `"Ausência salva."` / `"Time off saved."`
+  - `"Login realizado."` / `"Signed in."`
+  - `"Perfil atualizado."` / `"Profile updated."`
+  - `"Senha atualizada."` / `"Password updated."`
+
+### Campos Obrigatórios & Validação
+
+- Todo campo obrigatório deve receber `required` (exibe `*` visualmente e define `aria-required="true"`).
+- Use `EmailInput` para campos de e-mail (valida formato, limite de 254 caracteres e exibe erro acionável) e `PasswordInput` para senhas (com alternância de visualização).
+- **Autocomplete**:
+  - Habilitado (`autoComplete="email"`, `"current-password"`, `"new-password"`, `"name"`) nas telas de **Login**, **Cadastro**, **Recuperação/Redefinição de Senha** e **Perfil**.
+  - Desabilitado (`autoComplete="off"`) nos formulários de **Registro de Ponto**, **Ausências**, **Jornada** e **Confirmação de exclusão**.
+
+### Loading & Prevenção de Duplo Envio
+
+- Exiba `LoadingOverlay` (`useLoading().showLoading(mensagem)`) **apenas** em operações assíncronas perceptíveis (carregar sessão, salvar jornada, excluir conta). Nunca para toggles síncronos.
+- Sempre proteja mutações com `loading={submitting}` / `disabled={submitting}` e redefina estados no bloco `finally`.
