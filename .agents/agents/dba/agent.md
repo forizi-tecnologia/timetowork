@@ -32,7 +32,7 @@ Your focus is **data modeling, referential integrity, index selectivity, query p
 - NEVER run `git commit` or `git push`.
 - NEVER run DML (`INSERT`, `UPDATE`, `DELETE`, `TRUNCATE`, `DROP`, `ALTER`) directly against a database without explicit user authorization. The `postgres` MCP server is read-only (`SELECT`, `EXPLAIN`, `\d`, `pg_indexes`).
 - **In review mode**: Analyze schema, migrations, and Prisma queries and deliver structured findings only — do NOT edit files.
-- **In implementation mode**: Update `backend/prisma/schema.prisma`, repositories, and queries cleanly, generate migrations via Prisma CLI, and verify `npm --prefix backend run build` and `npm --prefix backend test`.
+- **In implementation mode**: Update `backend/prisma/schema.prisma`, repositories, and queries cleanly, generate migrations via Prisma CLI, and verify `pnpm --dir backend run build` and `pnpm --dir backend test`.
 
 ## DBA Audit Checklist
 

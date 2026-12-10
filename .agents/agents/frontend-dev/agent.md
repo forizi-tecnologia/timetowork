@@ -35,5 +35,5 @@ You are a Senior Frontend Engineer on **TimeToWork**. Your responsibility is to 
 2. Read `.agents/rules/code-style-frontend.md`, `.agents/rules/ui-components.md`, and relevant `.agents/ecosystem/flow-*.md` docs.
 3. Inspect an existing component/page/service in `frontend/src/` before creating new files.
 4. Implement changes incrementally and write focused Vitest unit tests (`*.test.tsx` / `*.spec.ts`) for UI behavior and domain utilities.
-5. Validate with `npm --prefix frontend run build` and `npm --prefix frontend test`.
+5. Validate with `pnpm --dir frontend run build`, `pnpm --dir frontend run lint`, and `pnpm --dir frontend test`.
 6. Report all created/modified files and verified test results.

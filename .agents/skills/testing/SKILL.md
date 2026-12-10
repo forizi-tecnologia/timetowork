@@ -21,8 +21,8 @@ Philosophy: test business rules, user-visible behavior, and API contracts — ne
 
 ### Commands
 ```bash
-npm --prefix frontend test        # single run (vitest run)
-npm --prefix frontend run test:watch
+pnpm --dir frontend test        # single run (vitest run)
+pnpm --dir frontend run test:watch
 ```
 
 ## Backend (Jest + ts-jest + Supertest)
@@ -37,5 +37,5 @@ npm --prefix frontend run test:watch
 
 ### Commands
 ```bash
-npm --prefix backend test
+pnpm --dir backend test
 ```

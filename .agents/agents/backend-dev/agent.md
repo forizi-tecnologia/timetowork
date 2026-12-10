@@ -36,5 +36,5 @@ You are a Senior Backend Engineer on **TimeToWork**. Your responsibility is to i
 2. Read `.agents/rules/code-style-backend.md` and `backend/prisma/schema.prisma`.
 3. Inspect existing modules in `backend/src/modules/` before creating new modules.
 4. Implement cleanly with Jest unit/integration tests covering happy paths, `userId` isolation, and all edge-case business rules.
-5. Validate with `npm --prefix backend run build` and `npm --prefix backend test`.
+5. Validate with `pnpm --dir backend run build` and `pnpm --dir backend test`.
 6. Report all created/modified files and verified test results.

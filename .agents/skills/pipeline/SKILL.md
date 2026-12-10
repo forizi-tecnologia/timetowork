@@ -21,7 +21,7 @@ Structured 5-stage workflow to finalize a feature or fix branch cleanly.
 
 - Consult skill `testing`.
 - Ensure new/changed business rules and UI behaviors are covered by tests.
-- Run `npm --prefix frontend test` and `npm --prefix backend test`.
+- Run `pnpm --dir frontend test` and `pnpm --dir backend test`.
 
 ## Stage 3 — Code Review, Specialist Audits & Ecosystem Sync
 
@@ -30,7 +30,7 @@ Structured 5-stage workflow to finalize a feature or fix branch cleanly.
 - Invoke `dba` (read-only) when changes touch `backend/prisma/`, repositories, or database queries.
 - Run both specialists in parallel when both apply.
 - Verify `.agents/ecosystem/flow-*.md` and `.agents/rules/timetowork-ecosystem.md` match the actual code.
-- Run builds: `npm --prefix frontend run build` and `npm --prefix backend run build`.
+- Run builds: `pnpm --dir frontend run build && pnpm --dir frontend run lint` and `pnpm --dir backend run build`.
 
 ## Stage 4 — Remediate, Sync Docs & Commit
 

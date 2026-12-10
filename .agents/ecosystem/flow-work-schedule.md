@@ -4,15 +4,17 @@ Work schedule configuration and expected finishing time calculation rules.
 
 ## Configuration Fields (`WorkSchedule`)
 
-- `timezone`: IANA timezone identifier (e.g., `"America/Sao_Paulo"`).
-- `workingDays`: Array of ISO weekday numbers (`1 = Monday ... 7 = Sunday`, default `[1, 2, 3, 4, 5]`).
-- `scheduleType`: `CONTINUOUS` (e.g., `08:30–17:30`) or `SPLIT` (e.g., `08:30–13:00` and `14:00–17:30`).
+- `timezone`: IANA timezone identifier selected from supported non-editable timezone list (e.g., `"America/Sao_Paulo"`).
+- `workingDays`: Array of ISO weekday numbers (`1 = Monday ... 7 = Sunday`, default `[1, 2, 3, 4, 5]`; UI displays week starting on Sunday).
+- `scheduleType`: `SPLIT` with lunch break window (`CONTINUOUS` remains supported in schema/API for future use).
 - `expectedStartTime`: `HH:mm` (e.g., `"08:30"`).
-- `expectedLunchStart`: `HH:mm | null` (required for `SPLIT`, e.g., `"13:00"`).
-- `expectedLunchEnd`: `HH:mm | null` (required for `SPLIT`, e.g., `"14:00"`).
+- `expectedLunchStart`: `HH:mm` (e.g., `"13:00"`).
+- `expectedLunchEnd`: `HH:mm` (e.g., `"14:00"`).
 - `expectedEndTime`: `HH:mm` (e.g., `"17:30"`).
-- `expectedDailyMinutes`: Target working minutes per working day (e.g., `480` for 8h, `540` for 9h continuous if no lunch deduction, or configured explicit target).
-- `minLunchMinutes`: Minimum allowed lunch break duration in minutes (default `60`).
+- `expectedDailyMinutes`: Target working minutes per working day (`60–999`, default `480` for 8h).
+- `minLunchMinutes`: Minimum allowed lunch break duration in minutes (`0–999`, default `60`).
+- `minOvertimeMinutes`: Minimum daily extra minutes required before overtime counts (`0–100`, tolerance threshold; default `12`).
+- `minOwedMinutes`: Minimum daily deficit minutes required before owed time counts (`0–100`, tolerance threshold; default `12`).
 
 ## Expected Finishing Time Formula
 

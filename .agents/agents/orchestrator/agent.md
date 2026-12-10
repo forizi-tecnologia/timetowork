@@ -42,8 +42,8 @@ You know the entire system end-to-end. You clarify ambiguities before coding, pl
    - **Security-sensitive changes**: Delegate review to `security-reviewer` for auth, session cookies, password hashing, `userId` isolation, CORS/rate limiting, or XSS/injection surfaces.
    - **Small single-layer changes**: Implement directly following `code-style-frontend` or `code-style-backend`.
 4. **Verify**
-   - Run frontend build & Vitest suite (`npm --prefix frontend run build && npm --prefix frontend test`).
-   - Run backend build & Jest suite (`npm --prefix backend run build && npm --prefix backend test`).
+   - Run frontend build & Vitest suite (`pnpm --dir frontend run build && pnpm --dir frontend run lint && pnpm --dir frontend test`).
+   - Run backend build & Jest suite (`pnpm --dir backend run build && pnpm --dir backend test`).
 5. **Synchronize Ecosystem Docs**
    - Update `.agents/ecosystem/flow-*.md` and `.agents/rules/timetowork-ecosystem.md` whenever domain rules, endpoints, or core UI flows change.
 

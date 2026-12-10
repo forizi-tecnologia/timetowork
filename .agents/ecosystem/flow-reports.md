@@ -18,12 +18,13 @@ For a given `WorkSession` and `WorkSchedule`:
    - `totalWorkedMinutes - expectedDailyMinutes`
    - Positive (`+N min`) indicates overtime; negative (`-N min`) indicates remaining/deficit time.
 
-## Period / Summary Reports & Running Balance
+## Period / Summary Reports & Monthly Balance
 
-- **Cumulative Balance (`GET /api/sessions/balance?until=YYYY-MM-DD`)**:
-  - Aggregates all completed `WorkSession` records (`startTime` and `endTime` both present) with `workDate <= untilDate`.
+- **Monthly Balance (`GET /api/sessions/balance?month=YYYY-MM`)**:
+  - Aggregates all completed `WorkSession` records (`startTime` and `endTime` both present) within the selected calendar month (`YYYY-MM-01` through month end).
   - Calculates `totalWorkedMinutes` (subtracting lunch and `TimeOffEntry` durations) vs `totalExpectedMinutes` (`expectedDailyMinutes` on scheduled `workingDays`, `0` on non-working days).
-  - Returns `netMinutes`, `extraMinutes` (hours to receive when `netMinutes > 0`), and `owedMinutes` (hours owed / deficit when `netMinutes < 0`).
+  - Applies per-day tolerance thresholds from `WorkSchedule` (`minOvertimeMinutes` and `minOwedMinutes`, defaulting to `12`): daily differences within tolerance count as `0`; differences exceeding the threshold count in full.
+  - Returns `month`, `completedDays`, `netMinutes`, `extraMinutes` (hours to receive when `netMinutes > 0`), and `owedMinutes` (hours owed / deficit when `netMinutes < 0`).
 - **Period Reports**:
   - Aggregate daily metrics across a date range (`from`, `to`) scoped by `userId`.
 

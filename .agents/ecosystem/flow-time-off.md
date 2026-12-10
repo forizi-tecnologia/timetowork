@@ -11,6 +11,7 @@ Users can record mid-day interruptions (appointments, personal errands, unexpect
 Every `TimeOffEntry` (`startTime`, `endTime`, optional `reason`) belongs to a `WorkSession` and must satisfy all rules before saving:
 
 1. **Valid interval**: `startTime < endTime` (both required).
+2. **Reason length**: Optional `reason` cannot exceed **100 characters** (`TIME_OFF_REASON_MAX_LENGTH = 100`).
 2. **After Start**: If `WorkSession.startTime` is registered, `entry.startTime >= WorkSession.startTime` (or strictly after `Start`). If `WorkSession.startTime` is not registered, time off cannot be added until `Start` exists.
 3. **Before End**: If `WorkSession.endTime` is registered, `entry.endTime <= WorkSession.endTime`.
 4. **Morning vs Afternoon vs Lunch boundary**:
