@@ -50,6 +50,7 @@ export interface TranslationSchema {
     timeTracking: string;
     workSchedule: string;
     reports: string;
+    admin: string;
     openMenu: string;
     closeMenu: string;
   };
@@ -470,9 +471,86 @@ export interface TranslationSchema {
   reports: {
     title: string;
     subtitle: string;
-    summaryTitle: string;
-    summaryDescription: string;
-    placeholderBody: string;
+    monthLabel: string;
+    previousMonthAria: string;
+    nextMonthAria: string;
+    loadingMessage: string;
+    loadErrorTitle: string;
+    loadErrorFallback: string;
+    generateHtmlButton: string;
+    generatingMessage: string;
+    generatedNotification: string;
+    generateErrorTitle: string;
+    summary: {
+      completedDays: string;
+      recordedOfTotal: string;
+      totalWorked: string;
+      expectedHours: string;
+      netBalance: string;
+      dailyAverage: string;
+      extraLabel: string;
+      owedLabel: string;
+      balancedLabel: string;
+      oneDay: string;
+      manyDays: string;
+    };
+    table: {
+      title: string;
+      description: string;
+      date: string;
+      start: string;
+      lunch: string;
+      return: string;
+      end: string;
+      morning: string;
+      lunchBreak: string;
+      afternoon: string;
+      timeOff: string;
+      worked: string;
+      balance: string;
+      totals: string;
+    };
+    row: {
+      incompleteBadge: string;
+      nonWorkingBadge: string;
+      notesLabel: string;
+      timeOffsLabel: string;
+      noReasonLabel: string;
+      detailsLabel: string;
+      showDetailsAria: string;
+      hideDetailsAria: string;
+    };
+    empty: {
+      title: string;
+      description: string;
+      actionButton: string;
+    };
+    htmlReport: {
+      reportTitle: string;
+      generatedAtLabel: string;
+      collaboratorLabel: string;
+      dailyTargetLabel: string;
+      minLunchLabel: string;
+      toleranceLabel: string;
+      timezoneLabel: string;
+      searchLabel: string;
+      searchPlaceholder: string;
+      filterAll: string;
+      filterCompleted: string;
+      filterOvertime: string;
+      filterDeficit: string;
+      filterIncomplete: string;
+      themeDark: string;
+      themeLight: string;
+      printButton: string;
+      chartTitle: string;
+      chartWorkedLegend: string;
+      chartExpectedLegend: string;
+      noMatchingRows: string;
+      dayDetailsTitle: string;
+      clickRowHint: string;
+      footerAttribution: string;
+    };
   };
   profile: {
     title: string;
@@ -522,6 +600,96 @@ export interface TranslationSchema {
     description: string;
     backToTracking: string;
     backToHome: string;
+  };
+  admin: {
+    title: string;
+    subtitle: string;
+    tabs: {
+      listAria: string;
+      users: string;
+      logs: string;
+    };
+    users: {
+      title: string;
+      description: string;
+      loadingMessage: string;
+      loadErrorTitle: string;
+      emptyMessage: string;
+      columns: {
+        name: string;
+        email: string;
+        role: string;
+        createdAt: string;
+        lastLoginAt: string;
+        actions: string;
+      };
+      roles: {
+        admin: string;
+        user: string;
+      };
+      youBadge: string;
+      neverLoggedIn: string;
+      deleteButton: string;
+      deleteAriaLabel: string;
+      deleteModal: {
+        title: string;
+        warning: string;
+        confirmWord: string;
+        confirmPrompt: string;
+        confirmPlaceholder: string;
+        confirmMismatchError: string;
+        confirmButton: string;
+        deletingMessage: string;
+        successMessage: string;
+        errorTitle: string;
+      };
+    };
+    logs: {
+      title: string;
+      description: string;
+      loadingMessage: string;
+      loadErrorTitle: string;
+      dateLabel: string;
+      filterButton: string;
+      clearButton: string;
+      emptyMessage: string;
+      anonymousLabel: string;
+      columns: {
+        date: string;
+        login: string;
+        error: string;
+        actions: string;
+      };
+      showDetails: string;
+      hideDetails: string;
+      requestContextLabel: string;
+      stackTraceLabel: string;
+      copyButton: string;
+      copyAriaLabel: string;
+      downloadMdButton: string;
+      downloadMdAriaLabel: string;
+      downloadJsonButton: string;
+      downloadJsonAriaLabel: string;
+      copiedMessage: string;
+      copyErrorTitle: string;
+      copyErrorDescription: string;
+      exportedMdMessage: string;
+      exportedJsonMessage: string;
+      export: {
+        title: string;
+        timestampLabel: string;
+        loginLabel: string;
+        userIdLabel: string;
+        endpointLabel: string;
+        statusCodeLabel: string;
+        errorCodeLabel: string;
+        messageLabel: string;
+        requestContextLabel: string;
+        stackTraceLabel: string;
+        anonymousValue: string;
+        noneValue: string;
+      };
+    };
   };
   errors: {
     UNAUTHORIZED: string;
@@ -579,6 +747,12 @@ export interface TranslationSchema {
     SCHEDULE_LUNCH_START_BEFORE_END: string;
     SCHEDULE_LUNCH_MIN_DURATION: string;
     SCHEDULE_LUNCH_BEFORE_WORK_END: string;
+    FORBIDDEN: string;
+    ADMIN_FORBIDDEN: string;
+    ADMIN_USER_NOT_FOUND: string;
+    ADMIN_CANNOT_DELETE_SELF: string;
+    ADMIN_INVALID_USER_ID: string;
+    ADMIN_INVALID_LOG_DATE: string;
     VALIDATION_ERROR: string;
     NOT_FOUND: string;
     CONFLICT: string;

@@ -65,3 +65,55 @@ export interface WorkBalanceDto {
   extraMinutes: number;
   owedMinutes: number;
 }
+
+export interface MonthlyReportScheduleDto {
+  timezone: string;
+  scheduleType: ScheduleType;
+  workingDays: number[];
+  expectedDailyMinutes: number;
+  minLunchMinutes: number;
+  minOvertimeMinutes: number;
+  minOwedMinutes: number;
+}
+
+export interface MonthlyReportDayDto {
+  workDate: string;
+  startTime: string | null;
+  lunchTime: string | null;
+  returnTime: string | null;
+  endTime: string | null;
+  notes: string | null;
+  timeOffs: TimeOffEntryDto[];
+  morningMinutes: number | null;
+  lunchMinutes: number | null;
+  afternoonMinutes: number | null;
+  timeOffMinutes: number;
+  workedMinutes: number | null;
+  expectedMinutes: number;
+  varianceMinutes: number | null;
+  extraMinutes: number;
+  owedMinutes: number;
+  completed: boolean;
+  isWorkingDay: boolean;
+}
+
+export interface MonthlyReportSummaryDto {
+  completedDays: number;
+  recordedDays: number;
+  totalMorningMinutes: number;
+  totalLunchMinutes: number;
+  totalAfternoonMinutes: number;
+  totalTimeOffMinutes: number;
+  totalWorkedMinutes: number;
+  totalExpectedMinutes: number;
+  netMinutes: number;
+  extraMinutes: number;
+  owedMinutes: number;
+}
+
+export interface MonthlyReportDto {
+  month: string;
+  schedule: MonthlyReportScheduleDto;
+  summary: MonthlyReportSummaryDto;
+  days: MonthlyReportDayDto[];
+}

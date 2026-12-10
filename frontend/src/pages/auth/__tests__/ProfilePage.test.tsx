@@ -58,7 +58,9 @@ const SAMPLE_USER: UserDto = {
   id: 'user-1',
   email: 'alice@example.com',
   name: 'Alice Silva',
+  rules: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
+  lastLoginAt: null,
 };
 
 function renderProfilePage(locale: SupportedLocale = 'en-US') {

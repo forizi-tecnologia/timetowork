@@ -40,7 +40,9 @@ const SAMPLE_USER: UserDto = {
   id: 'user-1',
   email: 'dev@forizi.com.br',
   name: 'Dev User',
+  rules: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
+  lastLoginAt: null,
 };
 
 function makeAuthValue(user: UserDto | null = null): AuthContextValue {

@@ -54,11 +54,23 @@ vi.mock('@/pages/auth/ProfilePage', () => ({
   ProfilePage: () => <div>Profile Protected Page</div>,
 }));
 
+vi.mock('@/pages/AdminPage', () => ({
+  AdminPage: () => <div>Admin Protected Page</div>,
+}));
+
 const SAMPLE_USER: UserDto = {
   id: 'user-1',
   email: 'dev@forizi.com.br',
   name: 'Dev User',
+  rules: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
+  lastLoginAt: null,
+};
+
+const ADMIN_USER: UserDto = {
+  ...SAMPLE_USER,
+  id: 'admin-1',
+  rules: 1,
 };
 
 function renderRoutes(initialEntry: string, authState: Partial<AuthContextValue>) {
@@ -164,5 +176,16 @@ describe('AppRouter route guards', () => {
 
     renderRoutes('/forgot-password', { loading: false, user: null });
     expect(screen.getByRole('heading', { name: 'Recover password' })).toBeInTheDocument();
+  });
+
+  it('should redirect unauthenticated and non-admin users from /admin and allow admin users', () => {
+    renderRoutes('/admin', { loading: false, user: null });
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+
+    renderRoutes('/admin', { loading: false, user: SAMPLE_USER });
+    expect(screen.getByText('Dashboard Protected Page')).toBeInTheDocument();
+
+    renderRoutes('/admin', { loading: false, user: ADMIN_USER });
+    expect(screen.getByText('Admin Protected Page')).toBeInTheDocument();
   });
 });

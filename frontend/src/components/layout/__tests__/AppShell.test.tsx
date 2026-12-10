@@ -13,7 +13,15 @@ const MOCK_USER: UserDto = {
   id: 'user-1',
   name: 'Alice Silva',
   email: 'alice@example.com',
+  rules: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
+  lastLoginAt: null,
+};
+
+const ADMIN_USER: UserDto = {
+  ...MOCK_USER,
+  id: 'admin-1',
+  rules: 1,
 };
 
 function makeAuthValue(overrides: Partial<AuthContextValue> = {}): AuthContextValue {
@@ -160,5 +168,24 @@ describe('AppShell', () => {
     });
     expect(screen.getByText('Signed out.')).toBeInTheDocument();
     expect(screen.getByText('Login Page')).toBeInTheDocument();
+  });
+
+  it('should hide Admin navigation link for non-admin users and show it in desktop and mobile nav for admins', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderAppShell(makeAuthValue({ user: MOCK_USER }));
+
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    unmount();
+
+    renderAppShell(makeAuthValue({ user: ADMIN_USER }));
+
+    const desktopAdminLink = screen.getByRole('link', { name: 'Admin' });
+    expect(desktopAdminLink).toHaveAttribute('href', '/admin');
+
+    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+
+    const adminLinks = screen.getAllByRole('link', { name: 'Admin' });
+    expect(adminLinks).toHaveLength(2);
+    expect(adminLinks[1]).toHaveAttribute('href', '/admin');
   });
 });

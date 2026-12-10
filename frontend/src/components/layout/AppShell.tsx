@@ -1,4 +1,4 @@
-import { BarChart3, CalendarClock, Clock, Menu, Moon, Sun, User, X } from 'lucide-react';
+import { BarChart3, CalendarClock, Clock, Menu, Moon, Shield, Sun, User, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { LanguageToggle } from '@/components/ui';
@@ -12,6 +12,8 @@ interface NavItem {
   label: string;
   icon: typeof Clock;
 }
+
+const ADMIN_RULE = 1;
 
 const THEME_TOGGLE_ICON: Record<ThemeMode, typeof Sun> = {
   dark: Sun,
@@ -49,6 +51,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     { to: '/schedule', label: t.nav.workSchedule, icon: CalendarClock },
     { to: '/reports', label: t.nav.reports, icon: BarChart3 },
   ];
+
+  if (user?.rules === ADMIN_RULE)
+    navItems.push({ to: '/admin', label: t.nav.admin, icon: Shield });
 
   const ThemeIcon = THEME_TOGGLE_ICON[theme];
   const themeLabel = theme === 'dark' ? t.common.switchToLightTheme : t.common.switchToDarkTheme;
