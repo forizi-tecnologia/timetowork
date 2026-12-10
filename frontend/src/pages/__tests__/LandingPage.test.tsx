@@ -1,0 +1,162 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
+import { PreferencesProvider } from '@/contexts/PreferencesContext';
+import { AuthContext, type AuthContextValue } from '@/hooks/useAuth';
+import { LandingPage } from '@/pages/LandingPage';
+import type { UserDto } from '@/types/auth';
+
+function installMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  const storage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+
+  vi.stubGlobal('localStorage', storage);
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
+  return storage;
+}
+
+const SAMPLE_USER: UserDto = {
+  id: 'user-1',
+  email: 'dev@forizi.com.br',
+  name: 'Dev User',
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
+
+function makeAuthValue(user: UserDto | null = null): AuthContextValue {
+  return {
+    user,
+    loading: false,
+    login: vi.fn(),
+    register: vi.fn(),
+    logout: vi.fn(),
+    setAuthenticatedUser: vi.fn(),
+    refreshUser: vi.fn(),
+  };
+}
+
+function renderLanding(user: UserDto | null = null) {
+  return render(
+    <I18nProvider>
+      <PreferencesProvider>
+        <AuthContext.Provider value={makeAuthValue(user)}>
+          <MemoryRouter initialEntries={['/']}>
+            <LandingPage />
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </PreferencesProvider>
+    </I18nProvider>,
+  );
+}
+
+describe('LandingPage', () => {
+  beforeEach(() => {
+    const storage = installMemoryStorage();
+    storage.setItem(LOCALE_STORAGE_KEY, 'en-US');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('should render hero, mockups, how it works, benefits, and Forizi footer when logged out', () => {
+    renderLanding(null);
+
+    expect(
+      screen.getByRole('heading', { name: 'Know your exact finish time every workday.' }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText('08:30')).toBeInTheDocument();
+    expect(screen.getByText('12:00')).toBeInTheDocument();
+    expect(screen.getByText('13:00')).toBeInTheDocument();
+    expect(screen.getByText('--:--')).toBeInTheDocument();
+    expect(screen.getByText('17:45')).toBeInTheDocument();
+    expect(screen.getByText('1 entry · 15m')).toBeInTheDocument();
+    expect(screen.getByText('Quick errand')).toBeInTheDocument();
+    expect(screen.getByText('8h (480m)')).toBeInTheDocument();
+    expect(screen.getByText('1h (60m)')).toBeInTheDocument();
+    expect(screen.getByText('±12m')).toBeInTheDocument();
+    expect(screen.getByText('Sun')).toBeInTheDocument();
+    expect(screen.getByText('Sat')).toBeInTheDocument();
+
+    expect(
+      screen.getByText('Arrived 15 minutes late or took a 15-minute break?'),
+    ).toBeInTheDocument();
+
+    const contactLink = screen.getByRole('link', { name: 'contato@forizi.com.br' });
+    expect(contactLink).toHaveAttribute('href', 'mailto:contato@forizi.com.br');
+
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+    expect(screen.getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms');
+    expect(screen.getByRole('link', { name: 'Get started free' })).toHaveAttribute(
+      'href',
+      '/register',
+    );
+  });
+
+  it('should toggle mockup timeline preview between 24h and 12h', async () => {
+    const user = userEvent.setup();
+    renderLanding(null);
+
+    expect(screen.getByText('17:45')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Switch to 12h format' }));
+
+    expect(screen.getByText('05:45 PM')).toBeInTheDocument();
+    expect(screen.getByText('08:30 AM')).toBeInTheDocument();
+  });
+
+  it('should translate landing copy when toggling language to PT-BR', async () => {
+    const user = userEvent.setup();
+    renderLanding(null);
+
+    const toggleButtons = screen.getAllByRole('button', {
+      name: 'Switch language to Portuguese (Brazil)',
+    });
+
+    await user.click(toggleButtons[0]);
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Saiba exatamente a que horas você termina o expediente.',
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Dom')).toBeInTheDocument();
+    expect(screen.getByText('Sáb')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Política de Privacidade' })).toHaveAttribute(
+      'href',
+      '/privacy',
+    );
+  });
+
+  it('should show Open Time Tracking CTAs when user is authenticated', () => {
+    renderLanding(SAMPLE_USER);
+
+    expect(screen.getByRole('link', { name: 'Go to Time Tracking' })).toHaveAttribute(
+      'href',
+      '/tracking',
+    );
+    expect(screen.getAllByRole('link', { name: 'Open Time Tracking' }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('link', { name: 'Get started free' })).not.toBeInTheDocument();
+  });
+});

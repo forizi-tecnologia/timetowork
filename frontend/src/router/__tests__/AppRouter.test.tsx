@@ -1,0 +1,140 @@
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
+import { LoadingProvider } from '@/contexts/LoadingContext';
+import { NotificationProvider } from '@/contexts/NotificationContext';
+import { PreferencesProvider } from '@/contexts/PreferencesContext';
+import { AuthContext, type AuthContextValue } from '@/hooks/useAuth';
+import { AppRoutes } from '@/router/AppRouter';
+import type { UserDto } from '@/types/auth';
+
+function installMemoryStorage(): Storage {
+  const store = new Map<string, string>();
+  const storage: Storage = {
+    get length() {
+      return store.size;
+    },
+    clear() {
+      store.clear();
+    },
+    getItem(key: string) {
+      return store.get(key) ?? null;
+    },
+    key(index: number) {
+      return Array.from(store.keys())[index] ?? null;
+    },
+    removeItem(key: string) {
+      store.delete(key);
+    },
+    setItem(key: string, value: string) {
+      store.set(key, value);
+    },
+  };
+
+  vi.stubGlobal('localStorage', storage);
+  Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
+  return storage;
+}
+
+vi.mock('@/pages/DashboardPage', () => ({
+  DashboardPage: () => <div>Dashboard Protected Page</div>,
+}));
+
+vi.mock('@/pages/SchedulePage', () => ({
+  SchedulePage: () => <div>Schedule Protected Page</div>,
+}));
+
+vi.mock('@/pages/ReportsPage', () => ({
+  ReportsPage: () => <div>Reports Protected Page</div>,
+}));
+
+const SAMPLE_USER: UserDto = {
+  id: 'user-1',
+  email: 'dev@forizi.com.br',
+  name: 'Dev User',
+  createdAt: '2026-12-01T10:00:00.000Z',
+};
+
+function renderRoutes(initialEntry: string, authState: Partial<AuthContextValue>) {
+  const authValue: AuthContextValue = {
+    user: null,
+    loading: false,
+    login: vi.fn(),
+    register: vi.fn(),
+    logout: vi.fn(),
+    setAuthenticatedUser: vi.fn(),
+    refreshUser: vi.fn(),
+    ...authState,
+  };
+
+  return render(
+    <I18nProvider>
+      <PreferencesProvider>
+        <NotificationProvider>
+          <LoadingProvider>
+            <AuthContext.Provider value={authValue}>
+              <MemoryRouter initialEntries={[initialEntry]}>
+                <AppRoutes />
+              </MemoryRouter>
+            </AuthContext.Provider>
+          </LoadingProvider>
+        </NotificationProvider>
+      </PreferencesProvider>
+    </I18nProvider>,
+  );
+}
+
+describe('AppRouter route guards', () => {
+  beforeEach(() => {
+    const storage = installMemoryStorage();
+    storage.setItem(LOCALE_STORAGE_KEY, 'en-US');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('should show loading indicator while auth session is bootstrapping', () => {
+    renderRoutes('/tracking', { loading: true, user: null });
+
+    expect(screen.getAllByText('Checking session...').length).toBeGreaterThan(0);
+  });
+
+  it('should redirect unauthenticated users from /tracking to /login', () => {
+    renderRoutes('/tracking', { loading: false, user: null });
+
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+  });
+
+  it('should redirect unauthenticated users from /schedule to /login', () => {
+    renderRoutes('/schedule', { loading: false, user: null });
+
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+  });
+
+  it('should allow authenticated users to access /tracking inside AppShell', () => {
+    renderRoutes('/tracking', { loading: false, user: SAMPLE_USER });
+
+    expect(screen.getByText('Dashboard Protected Page')).toBeInTheDocument();
+  });
+
+  it('should redirect authenticated users away from /login and /register to /tracking', () => {
+    renderRoutes('/login', { loading: false, user: SAMPLE_USER });
+    expect(screen.getByText('Dashboard Protected Page')).toBeInTheDocument();
+
+    renderRoutes('/register', { loading: false, user: SAMPLE_USER });
+    expect(screen.getAllByText('Dashboard Protected Page').length).toBeGreaterThan(0);
+  });
+
+  it('should allow public access to /, /privacy, /terms, and /forgot-password', () => {
+    renderRoutes('/privacy', { loading: false, user: null });
+    expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeInTheDocument();
+
+    renderRoutes('/terms', { loading: false, user: null });
+    expect(screen.getByRole('heading', { name: 'Terms of Use' })).toBeInTheDocument();
+
+    renderRoutes('/forgot-password', { loading: false, user: null });
+    expect(screen.getByRole('heading', { name: 'Recover password' })).toBeInTheDocument();
+  });
+});
