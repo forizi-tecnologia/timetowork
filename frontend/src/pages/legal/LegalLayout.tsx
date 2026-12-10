@@ -1,4 +1,4 @@
-import { ArrowLeft, Clock, Moon, Sun } from 'lucide-react';
+import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, LanguageToggle } from '@/components/ui';
@@ -57,9 +57,11 @@ export function LegalLayout({ title, lastUpdated, backLabel, children }: LegalLa
               to="/"
               className="hidden items-center gap-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-slate-900 sm:inline-flex dark:text-slate-300 dark:hover:text-white"
             >
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-900 text-sky-400 dark:bg-sky-500/15 dark:text-sky-400">
-                <Clock className="h-4 w-4" aria-hidden="true" />
-              </span>
+              <img
+                src="/logo.png"
+                alt=""
+                className="h-7 w-7 shrink-0 rounded-lg object-contain"
+              />
               <span>{t.common.appName}</span>
             </Link>
           </div>

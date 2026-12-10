@@ -1,4 +1,4 @@
-import { ArrowLeft, Clock, Moon, Sun } from 'lucide-react';
+import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -45,9 +45,11 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
           className="inline-flex items-center gap-2.5 rounded-lg text-sm font-medium text-slate-700 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-slate-200 dark:hover:text-white"
         >
           <ArrowLeft className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-sky-400 ring-1 ring-slate-800 dark:bg-sky-500/15 dark:text-sky-400 dark:ring-sky-500/30">
-            <Clock className="h-4 w-4" aria-hidden="true" />
-          </span>
+          <img
+            src="/logo.png"
+            alt=""
+            className="h-8 w-8 shrink-0 rounded-lg object-contain"
+          />
           <span className="font-bold tracking-tight">{t.common.appName}</span>
         </Link>
 
@@ -68,6 +70,12 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
       <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
         <Card className="w-full max-w-md">
           <CardHeader>
+            <div className="mb-2 flex items-center gap-2.5">
+              <img src="/logo.png" alt="" className="h-9 w-9 shrink-0 rounded-xl object-contain" />
+              <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                {t.common.appName}
+              </span>
+            </div>
             <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
               {title}
             </h1>

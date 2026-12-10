@@ -227,9 +227,14 @@ export function LandingPage() {
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {t.landing.footer.madeBy}{' '}
-              <span className="font-semibold text-slate-700 dark:text-slate-200">
+              <a
+                href={t.landing.footer.companyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-slate-700 hover:text-sky-600 hover:underline dark:text-slate-200 dark:hover:text-sky-400"
+              >
                 {t.landing.footer.companyName}
-              </span>
+              </a>
               {' · '}
               <a
                 href={`mailto:${t.landing.footer.contactEmail}`}

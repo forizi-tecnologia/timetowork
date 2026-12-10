@@ -107,7 +107,7 @@ describe('RegisterPage', () => {
     expect(screen.getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms');
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
 
-    await user.type(screen.getByLabelText(/Full name/i), 'Dev User');
+    await user.type(screen.getByLabelText(/^Name/i), 'Dev User');
     await user.type(screen.getByLabelText(/Email/i), 'dev@forizi.com.br');
     await user.type(screen.getByLabelText(/^Password/i), 'Strong1!');
     await user.type(screen.getByLabelText(/Confirm password/i), 'Strong1!');
@@ -125,7 +125,7 @@ describe('RegisterPage', () => {
     const registerMock = vi.fn().mockResolvedValue(SAMPLE_USER);
     renderRegister(registerMock);
 
-    await user.type(screen.getByLabelText(/Full name/i), 'Dev User');
+    await user.type(screen.getByLabelText(/^Name/i), 'Dev User');
     await user.type(screen.getByLabelText(/Email/i), 'dev@forizi.com.br');
     await user.type(screen.getByLabelText(/^Password/i), 'Strong1!');
     await user.type(screen.getByLabelText(/Confirm password/i), 'Strong1!');
@@ -151,7 +151,7 @@ describe('RegisterPage', () => {
     const registerMock = vi.fn().mockRejectedValue(makeEmailInUseError());
     renderRegister(registerMock);
 
-    await user.type(screen.getByLabelText(/Full name/i), 'Dev User');
+    await user.type(screen.getByLabelText(/^Name/i), 'Dev User');
     await user.type(screen.getByLabelText(/Email/i), 'dev@forizi.com.br');
     await user.type(screen.getByLabelText(/^Password/i), 'Strong1!');
     await user.type(screen.getByLabelText(/Confirm password/i), 'Strong1!');

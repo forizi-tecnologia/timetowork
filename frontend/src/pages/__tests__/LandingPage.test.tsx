@@ -91,6 +91,9 @@ describe('LandingPage', () => {
     expect(screen.getByText('13:00')).toBeInTheDocument();
     expect(screen.getByText('--:--')).toBeInTheDocument();
     expect(screen.getByText('17:45')).toBeInTheDocument();
+    expect(screen.getByText('04h 30m')).toBeInTheDocument();
+    expect(screen.getByText('08h 00m')).toBeInTheDocument();
+    expect(screen.getAllByText('0m')).toHaveLength(2);
     expect(screen.getByText('1 entry · 15m')).toBeInTheDocument();
     expect(screen.getByText('Quick errand')).toBeInTheDocument();
     expect(screen.getByText('8h (480m)')).toBeInTheDocument();
@@ -102,6 +105,11 @@ describe('LandingPage', () => {
     expect(
       screen.getByText('Arrived 15 minutes late or took a 15-minute break?'),
     ).toBeInTheDocument();
+
+    const companyLink = screen.getByRole('link', { name: 'Forizi' });
+    expect(companyLink).toHaveAttribute('href', 'https://forizi.com.br');
+    expect(companyLink).toHaveAttribute('target', '_blank');
+    expect(companyLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     const contactLink = screen.getByRole('link', { name: 'contato@forizi.com.br' });
     expect(contactLink).toHaveAttribute('href', 'mailto:contato@forizi.com.br');

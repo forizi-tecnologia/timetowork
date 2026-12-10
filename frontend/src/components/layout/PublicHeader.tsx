@@ -1,4 +1,4 @@
-import { Clock, Menu, Moon, Sun, X } from 'lucide-react';
+import { Menu, Moon, Sun, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, LanguageToggle } from '@/components/ui';
@@ -36,9 +36,11 @@ export function PublicHeader({ showAnchors = false }: PublicHeaderProps) {
           to="/"
           className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-sky-400 ring-1 ring-slate-800 dark:bg-sky-500/15 dark:text-sky-400 dark:ring-sky-500/30">
-            <Clock className="h-5 w-5" aria-hidden="true" />
-          </span>
+          <img
+            src="/logo.png"
+            alt=""
+            className="h-9 w-9 shrink-0 rounded-xl object-contain"
+          />
           <span className="truncate text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {t.common.appName}
           </span>

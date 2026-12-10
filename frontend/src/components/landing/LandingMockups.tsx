@@ -81,10 +81,11 @@ export function LandingMockups() {
   const summaryItems = [
     { label: t.landing.mockups.summary.morningLabel, value: '03h 30m', tone: 'text-slate-900 dark:text-slate-100' },
     { label: t.landing.mockups.summary.lunchLabel, value: '01h 00m', tone: 'text-slate-900 dark:text-slate-100' },
-    { label: t.landing.mockups.summary.afternoonLabel, value: '04h 45m', tone: 'text-slate-900 dark:text-slate-100' },
+    { label: t.landing.mockups.summary.afternoonLabel, value: '04h 30m', tone: 'text-slate-900 dark:text-slate-100' },
     { label: t.landing.mockups.summary.timeOffLabel, value: '00h 15m', tone: 'text-amber-600 dark:text-amber-400' },
     { label: t.landing.mockups.summary.workedLabel, value: '08h 00m', tone: 'text-sky-600 dark:text-sky-400' },
-    { label: t.landing.mockups.summary.extraLabel, value: '+01h 15m', tone: 'text-emerald-600 dark:text-emerald-400' },
+    { label: t.landing.mockups.summary.extraLabel, value: '0m', tone: 'text-slate-400 dark:text-slate-500' },
+    { label: t.landing.mockups.summary.owedLabel, value: '0m', tone: 'text-slate-400 dark:text-slate-500' },
   ];
 
   const scheduleRules = [
@@ -195,7 +196,7 @@ export function LandingMockups() {
         </Card>
 
         <Card className="border-slate-200/90 bg-white/95 dark:border-slate-800 dark:bg-obsidian-900/95">
-          <CardContent className="flex h-full flex-col justify-between p-5 sm:p-6">
+          <CardContent className="flex h-full flex-col gap-5 p-5 sm:p-6">
             <div>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 {t.landing.mockups.summary.title}
@@ -205,7 +206,7 @@ export function LandingMockups() {
               </p>
             </div>
 
-            <div className="mt-5 space-y-4">
+            <div className="space-y-4">
               <div className="rounded-xl border border-amber-200/80 bg-amber-50/70 p-3.5 dark:border-amber-500/25 dark:bg-amber-500/10">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -241,7 +242,7 @@ export function LandingMockups() {
                   </span>
                 </div>
 
-                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   {summaryItems.map(item => (
                     <div
                       key={item.label}
@@ -262,7 +263,7 @@ export function LandingMockups() {
         </Card>
 
         <Card className="border-slate-200/90 bg-white/95 dark:border-slate-800 dark:bg-obsidian-900/95">
-          <CardContent className="flex h-full flex-col justify-between p-5 sm:p-6">
+          <CardContent className="flex h-full flex-col gap-5 p-5 sm:p-6">
             <div>
               <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
                 {t.landing.mockups.schedule.title}
@@ -272,46 +273,48 @@ export function LandingMockups() {
               </p>
             </div>
 
-            <div className="mt-5 space-y-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-obsidian-950/70">
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                {scheduleRules.map(rule => (
-                  <div
-                    key={rule.label}
-                    className="rounded-lg border border-slate-200/80 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-obsidian-900"
-                  >
-                    <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                      {rule.label}
-                    </p>
-                    <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                      {rule.value}
-                    </p>
-                  </div>
-                ))}
-              </div>
-
-              <div>
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-                  <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                    {t.landing.mockups.schedule.workingDaysLabel}
-                  </span>
+            <div className="flex flex-1 flex-col justify-center">
+              <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/80 p-4 dark:border-slate-800 dark:bg-obsidian-950/70">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {scheduleRules.map(rule => (
+                    <div
+                      key={rule.label}
+                      className="rounded-lg border border-slate-200/80 bg-white px-3 py-2.5 dark:border-slate-800 dark:bg-obsidian-900"
+                    >
+                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        {rule.label}
+                      </p>
+                      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                        {rule.value}
+                      </p>
+                    </div>
+                  ))}
                 </div>
 
-                <div className="mt-2.5 grid grid-cols-7 gap-1.5">
-                  {WEEKDAY_PILLS.map(day => {
-                    const pillClass = day.active
-                      ? 'border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300'
-                      : 'border-slate-200 bg-white text-slate-400 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-500';
+                <div>
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+                    <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                      {t.landing.mockups.schedule.workingDaysLabel}
+                    </span>
+                  </div>
 
-                    return (
-                      <span
-                        key={day.key}
-                        className={`inline-flex items-center justify-center rounded-lg border py-2 text-xs font-semibold ${pillClass}`}
-                      >
-                        {t.schedule.configuration.weekdays[day.key]}
-                      </span>
-                    );
-                  })}
+                  <div className="mt-2.5 grid grid-cols-7 gap-1.5">
+                    {WEEKDAY_PILLS.map(day => {
+                      const pillClass = day.active
+                        ? 'border-sky-300 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300'
+                        : 'border-slate-200 bg-white text-slate-400 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-500';
+
+                      return (
+                        <span
+                          key={day.key}
+                          className={`inline-flex items-center justify-center rounded-lg border py-2 text-xs font-semibold ${pillClass}`}
+                        >
+                          {t.schedule.configuration.weekdays[day.key]}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>
