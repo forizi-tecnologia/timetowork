@@ -12,6 +12,7 @@ import { Link } from 'react-router-dom';
 import { LandingMockups } from '@/components/landing/LandingMockups';
 import { PublicHeader } from '@/components/layout/PublicHeader';
 import { Button, Card, CardContent, LanguageToggle } from '@/components/ui';
+import { APP_VERSION } from '@/config/appInfo';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
 import { useReveal } from '@/hooks/useReveal';
@@ -222,9 +223,14 @@ export function LandingPage() {
       <footer className="border-t border-slate-200 bg-white dark:border-slate-800/80 dark:bg-obsidian-950">
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
           <div className="space-y-1.5">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              {t.landing.footer.rights}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                {t.landing.footer.rights}
+              </p>
+              <span className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-slate-600 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-400">
+                v{APP_VERSION}
+              </span>
+            </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {t.landing.footer.madeBy}{' '}
               <a

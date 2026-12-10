@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_VERSION } from '@/config/appInfo';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
 import { PreferencesProvider } from '@/contexts/PreferencesContext';
 import { AuthContext, type AuthContextValue } from '@/hooks/useAuth';
@@ -118,6 +119,7 @@ describe('LandingPage', () => {
 
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
     expect(screen.getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms');
+    expect(screen.getByText(`v${APP_VERSION}`)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Get started free' })).toHaveAttribute(
       'href',
       '/register',

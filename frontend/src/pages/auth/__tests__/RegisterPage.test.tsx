@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_VERSION } from '@/config/appInfo';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
 import { LoadingProvider } from '@/contexts/LoadingContext';
 import { NotificationProvider } from '@/contexts/NotificationContext';
@@ -108,6 +109,13 @@ describe('RegisterPage', () => {
 
     expect(screen.getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms');
     expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent(`By Forizi · v${APP_VERSION}`);
+    const companyLink = within(footer).getByRole('link', { name: 'Forizi' });
+    expect(companyLink).toHaveAttribute('href', 'https://forizi.com.br');
+    expect(companyLink).toHaveAttribute('target', '_blank');
+    expect(companyLink).toHaveAttribute('rel', 'noopener noreferrer');
 
     await user.type(screen.getByLabelText(/^Name/i), 'Dev User');
     await user.type(screen.getByLabelText(/Email/i), 'dev@forizi.com.br');

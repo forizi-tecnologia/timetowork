@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_VERSION } from '@/config/appInfo';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
 import { LoadingProvider } from '@/contexts/LoadingContext';
 import { NotificationProvider } from '@/contexts/NotificationContext';
@@ -113,6 +114,13 @@ describe('LoginPage', () => {
     expect(emailInput).toHaveAttribute('autocomplete', 'email');
     expect(emailInput).toHaveAttribute('maxlength', '254');
     expect(passwordInput).toHaveAttribute('autocomplete', 'current-password');
+
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent(`By Forizi · v${APP_VERSION}`);
+    const companyLink = within(footer).getByRole('link', { name: 'Forizi' });
+    expect(companyLink).toHaveAttribute('href', 'https://forizi.com.br');
+    expect(companyLink).toHaveAttribute('target', '_blank');
+    expect(companyLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('should show inline validation errors when submitting empty fields', async () => {

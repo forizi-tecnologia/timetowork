@@ -12,7 +12,6 @@ export interface DailySummaryCardProps {
   balance: WorkBalanceDto | null;
 }
 
-const EMPTY_VALUE = '--';
 const ZERO_DURATION = '0m';
 
 const NEUTRAL_VALUE_CLASS = 'text-slate-900 dark:text-slate-100';
@@ -20,10 +19,11 @@ const MUTED_VALUE_CLASS = 'text-slate-400 dark:text-slate-500';
 const EXTRA_VALUE_CLASS = 'text-emerald-600 dark:text-emerald-400';
 const OWED_VALUE_CLASS = 'text-amber-600 dark:text-amber-400';
 
-function formatOptionalDuration(minutes: number | null): string {
-  if (minutes === null) return EMPTY_VALUE;
+function formatSummaryDuration(minutes: number | null): { value: string; toneClass: string } {
+  if (minutes === null || minutes <= 0)
+    return { value: ZERO_DURATION, toneClass: MUTED_VALUE_CLASS };
 
-  return formatDuration(minutes);
+  return { value: formatDuration(minutes), toneClass: NEUTRAL_VALUE_CLASS };
 }
 
 function formatMonthLabel(workDate: string, locale: SupportedLocale): string {
@@ -70,12 +70,17 @@ export function DailySummaryCard({
       ? t.dashboard.summary.oneDay
       : interpolate(t.dashboard.summary.manyDays, { count: monthlyDays });
 
+  const morningMetric = formatSummaryDuration(daily.morningMinutes);
+  const lunchMetric = formatSummaryDuration(daily.lunchMinutes);
+  const afternoonMetric = formatSummaryDuration(daily.afternoonMinutes);
+  const workedMetric = formatSummaryDuration(daily.workedMinutes);
+
   const dailyMetrics = [
-    { key: 'morning', label: t.dashboard.summary.morning, value: formatOptionalDuration(daily.morningMinutes), toneClass: NEUTRAL_VALUE_CLASS },
-    { key: 'lunch', label: t.dashboard.summary.lunch, value: formatOptionalDuration(daily.lunchMinutes), toneClass: NEUTRAL_VALUE_CLASS },
-    { key: 'afternoon', label: t.dashboard.summary.afternoon, value: formatOptionalDuration(daily.afternoonMinutes), toneClass: NEUTRAL_VALUE_CLASS },
+    { key: 'morning', label: t.dashboard.summary.morning, ...morningMetric },
+    { key: 'lunch', label: t.dashboard.summary.lunch, ...lunchMetric },
+    { key: 'afternoon', label: t.dashboard.summary.afternoon, ...afternoonMetric },
     { key: 'timeOff', label: t.dashboard.summary.timeOff, value: dailyTimeOffLabel, toneClass: dailyTimeOffClass },
-    { key: 'worked', label: t.dashboard.summary.worked, value: formatOptionalDuration(daily.workedMinutes), toneClass: NEUTRAL_VALUE_CLASS },
+    { key: 'worked', label: t.dashboard.summary.worked, ...workedMetric },
     { key: 'extra', label: t.dashboard.summary.extra, value: dailyExtraLabel, toneClass: dailyExtraClass },
     { key: 'owed', label: t.dashboard.summary.owed, value: dailyOwedLabel, toneClass: dailyOwedClass },
   ];
