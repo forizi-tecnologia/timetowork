@@ -17,8 +17,9 @@ Web/PWA application for **personal working-hours tracking** (multi-user ready vi
 | **Work Tracking** | Core | `sessions/` (WorkSession CRUD, one-click punch, chronological validation) | `pages/DashboardPage.tsx`, `services/sessionService.ts` |
 | **Additional Time Off** | Core | `time-off/` (TimeOffEntry CRUD, overlap & period validation) | `components/work/TimeOffBar.tsx`, `services/sessionService.ts` |
 | **Work Schedule** | Core | `schedules/` (WorkSchedule config, continuous/split, min lunch duration, expected finish) | `pages/SchedulePage.tsx`, `services/scheduleService.ts` |
-| **Reports** | Core | `reports/` (Morning, lunch, afternoon, total, expected vs actual difference) | `pages/ReportsPage.tsx`, `services/reportService.ts` |
-| **Authentication** | Platform | `auth/` (Email/password, bcryptjs, HttpOnly session cookie, password reset, `requireAuth`, rate limiting), `shared/email/` (`SmtpEmailSender`) | `pages/auth/`, `contexts/AuthContext.tsx`, `router/` |
+| **Reports** | Core | `reports/` (Morning, lunch, afternoon, total, expected vs actual difference) | `pages/ReportsPage.tsx`, `services/reportService.ts`, `utils/htmlReportGenerator.ts` |
+| **Authentication** | Platform | `auth/` (Email/password, bcryptjs, HttpOnly session cookie, password reset, `requireAuth`, `requireAdmin`, rate limiting), `shared/email/` (`SmtpEmailSender`) | `pages/auth/`, `contexts/AuthContext.tsx`, `router/` |
+| **Admin & Error Logs** | Platform | `admin/` (`rules = 1` user management, `ErrorLog` automatic exception persistence & query API) | `pages/AdminPage.tsx`, `components/admin/`, `services/adminService.ts`, `utils/errorLogExport.ts`, `router/AdminRoute.tsx` |
 | **Public Landing & Legal** | Marketing | — | `pages/LandingPage.tsx`, `components/landing/`, `pages/legal/` |
 
 ## Documentation Index — Read Before Modifying
@@ -32,6 +33,7 @@ Whenever a task touches one of the areas below, **read the corresponding documen
 | Work schedule configuration (timezone, continuous/split, working days, expected finish calculation) | `.agents/ecosystem/flow-work-schedule.md` |
 | Daily & period reports (morning, lunch, afternoon, total, variance calculation) | `.agents/ecosystem/flow-reports.md` |
 | Authentication, password hashing, session management, user isolation, protected routes | `.agents/ecosystem/flow-auth-and-users.md` |
+| Admin user management (`rules = 1`), `ErrorLog` persistence, and error log querying | `.agents/ecosystem/flow-admin.md` |
 | Reusable UI components, loading overlay, form validation, entity-specific feedback | `.agents/ecosystem/flow-ui-system.md` |
 | UI component implementation standards (modals, buttons, inputs, notifications, loading) | `.agents/rules/ui-components.md` |
 

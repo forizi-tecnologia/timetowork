@@ -25,9 +25,20 @@ For a given `WorkSession` and `WorkSchedule`:
   - Calculates `totalWorkedMinutes` (subtracting lunch and `TimeOffEntry` durations) vs `totalExpectedMinutes` (`expectedDailyMinutes` on scheduled `workingDays`, `0` on non-working days).
   - Applies per-day tolerance thresholds from `WorkSchedule` (`minOvertimeMinutes` and `minOwedMinutes`, defaulting to `12`): daily differences within tolerance count as `0`; differences exceeding the threshold count in full.
   - Returns `month`, `completedDays`, `netMinutes`, `extraMinutes` (hours to receive when `netMinutes > 0`), and `owedMinutes` (hours owed / deficit when `netMinutes < 0`).
-- **Period Reports**:
-  - Aggregate daily metrics across a date range (`from`, `to`) scoped by `userId`.
+- **Monthly Report (`GET /api/reports/monthly?month=YYYY-MM`)**:
+  - Aggregates all recorded `WorkSession` records (both completed and partial) within the selected calendar month (`YYYY-MM-01` through month end) scoped by `req.userId`.
+  - Computes per-day metrics (`morningMinutes`, `lunchMinutes`, `afternoonMinutes`, `timeOffMinutes`, `workedMinutes`, `expectedMinutes`, `varianceMinutes`, `extraMinutes`, `owedMinutes`, `completed`, `isWorkingDay`) and monthly `summary` totals alongside the active `WorkSchedule` settings (with defaults when unconfigured).
+- **Standalone HTML Export (`htmlReportGenerator.ts`)**:
+  - Generates a self-contained `.html` file (`timetowork-report-YYYY-MM.html`) with inline CSS and vanilla JS (theme toggle, print/PDF styles, search & status filters, sortable table, daily worked-vs-expected chart, expandable day details) with full HTML/JSON escaping against XSS.
+- **Monthly Report (`GET /api/reports/monthly?month=YYYY-MM`)**:
+  - Returns `MonthlyReportDto` (`month`, `schedule`, `summary`, `days`) for the authenticated user (`req.userId`).
+  - `summary` aggregates `completedDays`, `recordedDays`, `totalMorningMinutes`, `totalLunchMinutes`, `totalAfternoonMinutes`, `totalTimeOffMinutes`, `totalWorkedMinutes`, `totalExpectedMinutes`, `netMinutes`, `extraMinutes`, and `owedMinutes`.
+  - `days` lists each recorded day in chronological order with formatted metrics (`morningMinutes`, `lunchMinutes`, `afternoonMinutes`, `timeOffMinutes`, `workedMinutes`, `expectedMinutes`, `varianceMinutes`, `extraMinutes`, `owedMinutes`, `completed`, `isWorkingDay`, `notes`, `timeOffs`).
+- **Frontend Monthly Reports & Pure HTML Report Generator**:
+  - `frontend/src/services/reportService.ts` fetches `GET /api/reports/monthly?month=YYYY-MM`.
+  - `frontend/src/pages/ReportsPage.tsx` provides month navigation, summary KPI cards, responsive daily breakdown table with totals row and expandable notes/time-off details, and empty state linking to `/tracking`.
+  - `frontend/src/utils/htmlReportGenerator.ts` builds a self-contained HTML5 + CSS3 + vanilla JS downloadable report (`generateMonthlyHtmlReport`, `downloadHtmlReport`) with XSS-escaped HTML/JSON, light/dark theme toggle, `@media print` styling, search/status filters, sortable columns, interactive daily worked-vs-expected bar chart, and expandable day details.
 
 ## Feedback Messages
 
-- Success (when user explicitly generates/exports a report): `"Report generated."`
+- Success (when user explicitly generates/exports a report): `"Report generated."` / `"Relatório gerado."`

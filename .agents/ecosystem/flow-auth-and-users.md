@@ -9,8 +9,8 @@ Authentication, password recovery, session management, email delivery, and multi
 
 ## Implemented Backend Endpoints (`backend/src/modules/auth/`)
 
-- `POST /api/auth/register`: Validates `name` (2–100 chars), `email` (trimmed, lowercased, max 254 chars), strong `password` (8–128 chars, letter + digit + special char), `confirmPassword`, and `acceptedTerms: true`; creates `User` + default `WorkSchedule` atomically in a Prisma transaction; issues `ttw_session` cookie; returns `201 { user }`. Duplicate email throws `409 AUTH_EMAIL_IN_USE`.
-- `POST /api/auth/login`: Verifies credentials with `bcryptjs` (cost 12) and constant-time dummy comparison when user does not exist; returns `401 AUTH_INVALID_CREDENTIALS` on mismatch; creates `Session` and sets `ttw_session` cookie; returns `200 { user }`.
+- `POST /api/auth/register`: Validates `name` (2–100 chars), `email` (trimmed, lowercased, max 254 chars), strong `password` (8–128 chars, letter + digit + special char), `confirmPassword`, and `acceptedTerms: true`; creates `User` (DB defaults `rules = 0`, never accepted from signup input, sets `lastLoginAt`) + default `WorkSchedule` atomically in a Prisma transaction; issues `ttw_session` cookie; returns `201 { user }`. Duplicate email throws `409 AUTH_EMAIL_IN_USE`.
+- `POST /api/auth/login`: Verifies credentials with `bcryptjs` (cost 12) and constant-time dummy comparison when user does not exist; returns `401 AUTH_INVALID_CREDENTIALS` on mismatch; updates `User.lastLoginAt`, creates `Session`, and sets `ttw_session` cookie; returns `200 { user }` (with `rules` and `lastLoginAt`).
 - `POST /api/auth/logout`: Deletes `Session` matching hashed cookie token and clears `ttw_session` cookie (`204`).
 - `GET /api/auth/me`: Protected by `requireAuth`; returns `200 { user }` (`UserDto` never includes `passwordHash`).
 - `PATCH /api/auth/profile`: Protected by `requireAuth` (rate limit `120`/15m); validates `name` (2–100 chars, `AUTH_NAME_INVALID`), updates `User.name`, and returns `200 { user }`.
@@ -26,8 +26,9 @@ Authentication, password recovery, session management, email delivery, and multi
 2. **Session Management**:
    - Cryptographically random 32-byte opaque session token (`crypto.randomBytes(32).toString('hex')`) stored in `ttw_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`, `maxAge` matching `SESSION_TTL_DAYS`).
    - Only SHA-256 hex digest (`Session.tokenHash`) is stored in PostgreSQL.
-3. **Protected Routes, Caching & Rate Limiting**:
-   - `createRequireAuthMiddleware` (`backend/src/shared/middleware/userContext.ts`) validates `ttw_session`, verifies `expiresAt > now`, attaches `req.userId`, and rejects unauthenticated requests with `401 UNAUTHORIZED`. Test override `resolveTestUserId` is only honored when `NODE_ENV === 'test'`.
+3. **Protected Routes, Admin Guard, Caching & Rate Limiting**:
+   - `createRequireAuthMiddleware` (`backend/src/shared/middleware/userContext.ts`) validates `ttw_session`, verifies `expiresAt > now`, attaches `req.userId`, `req.userEmail`, and `req.userRules`, and rejects unauthenticated requests with `401 UNAUTHORIZED`. Test override `resolveTestUserId` is only honored when `NODE_ENV === 'test'`.
+   - `createRequireAdminMiddleware` (`backend/src/shared/middleware/userContext.ts`) runs after `requireAuth` and verifies `rules === 1` (`ADMIN_RULE_VALUE`), throwing `403 ADMIN_FORBIDDEN` for non-admin users (supports `resolveTestUserRules` in `NODE_ENV === 'test'`).
    - `/api/auth/*` sets `Cache-Control: no-store` on all responses and configures `TRUST_PROXY` (`env.trustProxy`) explicitly for accurate client IP resolution behind reverse proxies.
    - `createAuthRateLimiter` (`backend/src/shared/middleware/rateLimit.ts`, backed by `express-rate-limit`) applies granular limits across `/api/auth/register` & `/api/auth/forgot-password` (`10`/15m), `/api/auth/login` & reset endpoints (`20`/15m), and `/api/auth/me` & `/api/auth/logout` (`120`/15m), returning `429 RATE_LIMIT_EXCEEDED`.
 4. **Email Delivery (`backend/src/shared/email/`)**:
@@ -56,5 +57,20 @@ Authentication, password recovery, session management, email delivery, and multi
   - `LandingPage` (`/`) + `LandingMockups` + `PublicHeader` + `useReveal` (`IntersectionObserver` with `prefers-reduced-motion: reduce` support).
   - `PrivacyPolicyPage` (`/privacy`) & `TermsOfUsePage` (`/terms`) via `LegalLayout` (Forizi `contato@forizi.com.br`, LGPD rights, safe history back or `/` fallback).
 - **Route Guards (`src/router/`)**:
-  - `ProtectedRoute` wraps `/tracking`, `/schedule`, `/reports` inside `AppShell` (or redirects to `/login` with safe `from` state).
+  - `ProtectedRoute` wraps `/tracking`, `/schedule`, `/reports`, `/profile` inside `AppShell` (or redirects to `/login` with safe `from` state).
+  - `AdminRoute` guards `/admin`, redirecting non-admin users (`user.rules !== 1`) to `/tracking`.
   - `PublicOnlyRoute` wraps `/login` and `/register` and redirects authenticated users to `/tracking`.
+
+## Admin Area & Backend Error Logging (`backend/src/modules/admin/`, `errorHandler.ts`)
+
+- **Role & Last Login Tracking (`User.rules`, `User.lastLoginAt`)**:
+  - `User.rules` defaults to `0` (`rules = 1` grants admin access). Signup and profile updates never accept `rules`.
+  - `User.lastLoginAt` is set on registration and updated on successful login.
+  - `createRequireAdminMiddleware` enforces `req.userId` (`401 UNAUTHORIZED`) and `rules === 1` (`403 ADMIN_FORBIDDEN`) server-side on all `/api/admin/*` routes.
+- **Admin Endpoints (`/api/admin/*`)**:
+  - `GET /api/admin/users`: Lists users (`id`, `name`, `email`, `rules`, `createdAt`, `lastLoginAt` — never `passwordHash`).
+  - `DELETE /api/admin/users/:userId`: Validates UUID, blocks self-deletion (`400 ADMIN_CANNOT_DELETE_SELF`), requires `'confirmo'`/`'confirm'` (`400 AUTH_DELETE_CONFIRMATION_INVALID`), and deletes the user (`204`, preserving historical `ErrorLog` rows with `userId = null` via `onDelete: SetNull`).
+  - `GET /api/admin/error-logs`: Lists backend exceptions ordered by `createdAt desc` with optional `date` (`YYYY-MM-DD`) / `from` / `to` and `limit` filters.
+- **Automatic Exception Persistence (`ErrorLog`)**:
+  - `createErrorHandler` persists all `AppError` and unexpected `500`/Prisma errors asynchronously (fire-and-forget) with sanitized `requestContext` (redacting passwords, tokens, cookies, hashes) and resolved `userEmail`, excluding only `401 UNAUTHORIZED` on `GET /api/auth/me`.
+  - `AdminLogsTab` + `errorLogExport.ts` provide date filtering, clipboard copy, and `.md` / `.json` downloads for AI-assisted debugging.
