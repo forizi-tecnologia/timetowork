@@ -57,6 +57,7 @@ Authentication, password recovery, session management, email delivery, and multi
   - `LandingPage` (`/`) + `LandingMockups` + `PublicHeader` + `useReveal` (`IntersectionObserver` with `prefers-reduced-motion: reduce` support).
   - `PrivacyPolicyPage` (`/privacy`) & `TermsOfUsePage` (`/terms`) via `LegalLayout` (Forizi `contato@forizi.com.br`, LGPD rights, safe history back or `/` fallback).
 - **Route Guards (`src/router/`)**:
+  - `RootRouteView` (`/`) waits for session bootstrap in standalone PWA mode (`display-mode: standalone` / `navigator.standalone`) and redirects authenticated users directly to `/tracking` (`manifest.start_url` is also `/tracking`).
   - `ProtectedRoute` wraps `/tracking`, `/schedule`, `/reports`, `/profile` inside `AppShell` (or redirects to `/login` with safe `from` state).
   - `AdminRoute` guards `/admin`, redirecting non-admin users (`user.rules !== 1`) to `/tracking`.
   - `PublicOnlyRoute` wraps `/login` and `/register` and redirects authenticated users to `/tracking`.

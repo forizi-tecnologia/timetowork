@@ -188,4 +188,26 @@ describe('AppRouter route guards', () => {
     renderRoutes('/admin', { loading: false, user: ADMIN_USER });
     expect(screen.getByText('Admin Protected Page')).toBeInTheDocument();
   });
+
+  it('should redirect authenticated users from / directly to /tracking and wait during standalone PWA session bootstrap', () => {
+    renderRoutes('/', { loading: false, user: SAMPLE_USER });
+    expect(screen.getByText('Dashboard Protected Page')).toBeInTheDocument();
+
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === '(display-mode: standalone)',
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
+
+    renderRoutes('/', { loading: true, user: null });
+    expect(screen.getAllByText('Checking session...').length).toBeGreaterThan(0);
+  });
 });
