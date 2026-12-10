@@ -189,7 +189,7 @@ export const enUS: TranslationSchema = {
       submittingMessage: 'Signing in...',
       noAccount: "Don't have an account yet?",
       createAccountLink: 'Create account',
-      successMessage: 'Signed in successfully.',
+      successMessage: 'Signed in.',
       errorTitle: 'Unable to sign in.',
     },
     register: {

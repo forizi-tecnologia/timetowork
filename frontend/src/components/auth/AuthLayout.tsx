@@ -69,14 +69,14 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
 
       <main className="flex flex-1 items-center justify-center px-4 py-8 sm:px-6">
         <Card className="w-full max-w-md">
-          <CardHeader>
-            <div className="mb-2 flex items-center gap-2.5">
-              <img src="/logo.png" alt="" className="h-9 w-9 shrink-0 rounded-xl object-contain" />
-              <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <CardHeader className="text-center">
+            <div className="mb-3 flex flex-col items-center gap-2">
+              <img src="/logo.png" alt="" className="h-16 w-16 shrink-0 rounded-2xl object-contain" />
+              <span className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
                 {t.common.appName}
               </span>
             </div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            <h1 className="text-lg font-semibold tracking-tight text-slate-800 dark:text-slate-200">
               {title}
             </h1>
             <CardDescription>{subtitle}</CardDescription>

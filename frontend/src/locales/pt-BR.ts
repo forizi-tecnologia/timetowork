@@ -189,7 +189,7 @@ export const ptBR: TranslationSchema = {
       submittingMessage: 'Entrando...',
       noAccount: 'Ainda não tem uma conta?',
       createAccountLink: 'Criar conta',
-      successMessage: 'Login realizado com sucesso.',
+      successMessage: 'Login realizado.',
       errorTitle: 'Não foi possível entrar.',
     },
     register: {
