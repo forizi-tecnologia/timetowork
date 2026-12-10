@@ -71,4 +71,24 @@ export class AuthController {
     setSessionCookie(res, result.rawSessionToken, result.expiresAt);
     res.status(200).json({ user: result.user });
   };
+
+  updateProfile = async (req: Request, res: Response): Promise<void> => {
+    const userId = requireUserId(req);
+    const user = await this.authService.updateProfile(userId, req.body ?? {});
+    res.status(200).json({ user });
+  };
+
+  updatePassword = async (req: Request, res: Response): Promise<void> => {
+    const userId = requireUserId(req);
+    const result = await this.authService.updatePassword(userId, req.body ?? {});
+    setSessionCookie(res, result.rawSessionToken, result.expiresAt);
+    res.status(200).json({ user: result.user });
+  };
+
+  deleteAccount = async (req: Request, res: Response): Promise<void> => {
+    const userId = requireUserId(req);
+    await this.authService.deleteAccount(userId, req.body ?? {});
+    clearSessionCookie(res);
+    res.status(204).send();
+  };
 }

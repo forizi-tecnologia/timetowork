@@ -11,11 +11,14 @@ import { logger } from '../../shared/utils/logger';
 import type { IAuthRepository } from './auth.repository';
 import { toUserDto, type AuthResult, type UserDto } from './auth.types';
 import {
+  validateDeleteAccountInput,
   validateForgotPasswordInput,
   validateLoginInput,
   validateRegisterInput,
   validateResetPasswordInput,
   validateResetTokenInput,
+  validateUpdatePasswordInput,
+  validateUpdateProfileInput,
 } from './auth.validation';
 
 const BCRYPT_COST = 12;
@@ -219,5 +222,46 @@ export class AuthService {
       rawSessionToken,
       expiresAt,
     };
+  }
+
+  async updateProfile(userId: string, payload: unknown): Promise<UserDto> {
+    const input = validateUpdateProfileInput(payload);
+    const updatedUser = await this.authRepository.updateUserName(userId, input.name);
+
+    if (!updatedUser)
+      throw new UnauthorizedError('Authentication required.', 'UNAUTHORIZED');
+
+    return toUserDto(updatedUser);
+  }
+
+  async updatePassword(userId: string, payload: unknown): Promise<AuthResult> {
+    const input = validateUpdatePasswordInput(payload);
+    const passwordHash = await bcrypt.hash(preHashPassword(input.password), BCRYPT_COST);
+    const rawSessionToken = generateOpaqueToken();
+    const expiresAt = getSessionExpiryDate();
+
+    const updatedUser = await this.authRepository.updatePasswordAndRotateSession({
+      userId,
+      passwordHash,
+      newSessionTokenHash: hashOpaqueToken(rawSessionToken),
+      newSessionExpiresAt: expiresAt,
+    });
+
+    if (!updatedUser)
+      throw new UnauthorizedError('Authentication required.', 'UNAUTHORIZED');
+
+    return {
+      user: toUserDto(updatedUser),
+      rawSessionToken,
+      expiresAt,
+    };
+  }
+
+  async deleteAccount(userId: string, payload: unknown): Promise<void> {
+    validateDeleteAccountInput(payload);
+    const deleted = await this.authRepository.deleteUserById(userId);
+
+    if (!deleted)
+      throw new UnauthorizedError('Authentication required.', 'UNAUTHORIZED');
   }
 }

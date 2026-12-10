@@ -8,6 +8,7 @@ import type {
   CreateSessionInput,
   CreateUserWithScheduleInput,
   IAuthRepository,
+  UpdatePasswordAndRotateSessionInput,
 } from '../modules/auth/auth.repository';
 import type { ActiveSessionRecord } from '../modules/auth/auth.types';
 import type { IEmailSender } from '../shared/email/email.types';
@@ -145,6 +146,58 @@ class InMemoryAuthRepository implements IAuthRepository {
     });
 
     return updatedUser;
+  }
+
+  async updateUserName(userId: string, name: string): Promise<User | null> {
+    const userIndex = this.users.findIndex(u => u.id === userId);
+
+    if (userIndex === -1) return null;
+
+    const updatedUser: User = {
+      ...this.users[userIndex],
+      name,
+      updatedAt: new Date(),
+    };
+
+    this.users[userIndex] = updatedUser;
+    return updatedUser;
+  }
+
+  async updatePasswordAndRotateSession(
+    input: UpdatePasswordAndRotateSessionInput,
+  ): Promise<User | null> {
+    const userIndex = this.users.findIndex(u => u.id === input.userId);
+
+    if (userIndex === -1) return null;
+
+    const updatedUser: User = {
+      ...this.users[userIndex],
+      passwordHash: input.passwordHash,
+      updatedAt: new Date(),
+    };
+
+    this.users[userIndex] = updatedUser;
+    this.sessions = this.sessions.filter(s => s.userId !== input.userId);
+
+    await this.createSession({
+      userId: input.userId,
+      tokenHash: input.newSessionTokenHash,
+      expiresAt: input.newSessionExpiresAt,
+    });
+
+    return updatedUser;
+  }
+
+  async deleteUserById(userId: string): Promise<boolean> {
+    const before = this.users.length;
+    this.users = this.users.filter(u => u.id !== userId);
+
+    if (this.users.length === before) return false;
+
+    this.sessions = this.sessions.filter(s => s.userId !== userId);
+    this.resetTokens = this.resetTokens.filter(t => t.userId !== userId);
+    this.defaultSchedulesCreatedFor = this.defaultSchedulesCreatedFor.filter(id => id !== userId);
+    return true;
   }
 }
 
@@ -646,5 +699,197 @@ describe('Auth routes & requireAuth protection', () => {
     });
 
     expect(exactLogin.status).toBe(200);
+  });
+
+  it('should update user profile name via PATCH /api/auth/profile', async () => {
+    const { app } = buildTestApp();
+
+    const unauthRes = await request(app).patch('/api/auth/profile').send({ name: 'New Name' });
+
+    expect(unauthRes.status).toBe(401);
+    expect(unauthRes.body.code).toBe('UNAUTHORIZED');
+
+    const regRes = await request(app).post('/api/auth/register').send({
+      name: 'Henrique',
+      email: 'henrique@example.com',
+      password: 'Password1!',
+      confirmPassword: 'Password1!',
+      acceptedTerms: true,
+    });
+    const cookie = extractSessionCookie(regRes.headers['set-cookie']);
+
+    const invalidShortRes = await request(app)
+      .patch('/api/auth/profile')
+      .set('Cookie', cookie)
+      .send({ name: 'H' });
+
+    expect(invalidShortRes.status).toBe(400);
+    expect(invalidShortRes.body.code).toBe('AUTH_NAME_INVALID');
+
+    const invalidLongRes = await request(app)
+      .patch('/api/auth/profile')
+      .set('Cookie', cookie)
+      .send({ name: 'H'.repeat(101) });
+
+    expect(invalidLongRes.status).toBe(400);
+    expect(invalidLongRes.body.code).toBe('AUTH_NAME_INVALID');
+
+    const updateRes = await request(app)
+      .patch('/api/auth/profile')
+      .set('Cookie', cookie)
+      .send({ name: '  Henrique Atualizado  ' });
+
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.headers['cache-control']).toBe('no-store');
+    expect(updateRes.body.user).toMatchObject({
+      id: regRes.body.user.id,
+      email: 'henrique@example.com',
+      name: 'Henrique Atualizado',
+    });
+    expect(updateRes.body.user.passwordHash).toBeUndefined();
+  });
+
+  it('should update password and rotate session via PATCH /api/auth/password', async () => {
+    const { app } = buildTestApp();
+
+    const unauthRes = await request(app).patch('/api/auth/password').send({
+      password: 'NewPassword2@',
+      confirmPassword: 'NewPassword2@',
+    });
+
+    expect(unauthRes.status).toBe(401);
+
+    const regRes = await request(app).post('/api/auth/register').send({
+      name: 'Isabela',
+      email: 'isabela@example.com',
+      password: 'Password1!',
+      confirmPassword: 'Password1!',
+      acceptedTerms: true,
+    });
+    const oldCookie = extractSessionCookie(regRes.headers['set-cookie']);
+
+    const weakRes = await request(app)
+      .patch('/api/auth/password')
+      .set('Cookie', oldCookie)
+      .send({
+        password: 'weak',
+        confirmPassword: 'weak',
+      });
+
+    expect(weakRes.status).toBe(400);
+    expect(weakRes.body.code).toBe('AUTH_PASSWORD_WEAK');
+
+    const mismatchRes = await request(app)
+      .patch('/api/auth/password')
+      .set('Cookie', oldCookie)
+      .send({
+        password: 'NewPassword2@',
+        confirmPassword: 'OtherPassword2@',
+      });
+
+    expect(mismatchRes.status).toBe(400);
+    expect(mismatchRes.body.code).toBe('AUTH_PASSWORD_MISMATCH');
+
+    const updateRes = await request(app)
+      .patch('/api/auth/password')
+      .set('Cookie', oldCookie)
+      .send({
+        password: 'NewPassword2@',
+        confirmPassword: 'NewPassword2@',
+      });
+
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.user.email).toBe('isabela@example.com');
+    expect(updateRes.body.user.passwordHash).toBeUndefined();
+
+    const newCookie = extractSessionCookie(updateRes.headers['set-cookie']);
+
+    expect(newCookie).toContain('ttw_session=');
+    expect(newCookie).not.toBe(oldCookie);
+
+    const oldMeRes = await request(app).get('/api/auth/me').set('Cookie', oldCookie);
+
+    expect(oldMeRes.status).toBe(401);
+
+    const newMeRes = await request(app).get('/api/auth/me').set('Cookie', newCookie);
+
+    expect(newMeRes.status).toBe(200);
+
+    const oldLoginRes = await request(app).post('/api/auth/login').send({
+      email: 'isabela@example.com',
+      password: 'Password1!',
+    });
+
+    expect(oldLoginRes.status).toBe(401);
+
+    const newLoginRes = await request(app).post('/api/auth/login').send({
+      email: 'isabela@example.com',
+      password: 'NewPassword2@',
+    });
+
+    expect(newLoginRes.status).toBe(200);
+  });
+
+  it('should require confirmation and cascade-delete account via DELETE /api/auth/account', async () => {
+    const { app, authRepository } = buildTestApp();
+
+    const unauthRes = await request(app)
+      .delete('/api/auth/account')
+      .send({ confirmation: 'confirm' });
+
+    expect(unauthRes.status).toBe(401);
+
+    const regPtRes = await request(app).post('/api/auth/register').send({
+      name: 'Joao',
+      email: 'joao@example.com',
+      password: 'Password1!',
+      confirmPassword: 'Password1!',
+      acceptedTerms: true,
+    });
+    const ptCookie = extractSessionCookie(regPtRes.headers['set-cookie']);
+
+    const badConfirmRes = await request(app)
+      .delete('/api/auth/account')
+      .set('Cookie', ptCookie)
+      .send({ confirmation: 'delete' });
+
+    expect(badConfirmRes.status).toBe(400);
+    expect(badConfirmRes.body.code).toBe('AUTH_DELETE_CONFIRMATION_INVALID');
+
+    const deletePtRes = await request(app)
+      .delete('/api/auth/account')
+      .set('Cookie', ptCookie)
+      .send({ confirmation: '  CONFIRMO  ' });
+
+    expect(deletePtRes.status).toBe(204);
+    expect(authRepository.users).toHaveLength(0);
+    expect(authRepository.sessions).toHaveLength(0);
+
+    const setCookies = deletePtRes.headers['set-cookie'] as unknown as string[];
+    const clearedCookie = setCookies.find(c => c.startsWith('ttw_session='));
+
+    expect(clearedCookie).toContain('ttw_session=;');
+
+    const meAfterDelete = await request(app).get('/api/auth/me').set('Cookie', ptCookie);
+
+    expect(meAfterDelete.status).toBe(401);
+
+    const regEnRes = await request(app).post('/api/auth/register').send({
+      name: 'Jane',
+      email: 'jane@example.com',
+      password: 'Password1!',
+      confirmPassword: 'Password1!',
+      acceptedTerms: true,
+    });
+    const enCookie = extractSessionCookie(regEnRes.headers['set-cookie']);
+
+    const deleteEnRes = await request(app)
+      .delete('/api/auth/account')
+      .set('Cookie', enCookie)
+      .send({ confirmation: 'Confirm' });
+
+    expect(deleteEnRes.status).toBe(204);
+    expect(authRepository.users).toHaveLength(0);
+    expect(authRepository.sessions).toHaveLength(0);
   });
 });

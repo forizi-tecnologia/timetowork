@@ -57,6 +57,9 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
   const sessionReadLimiter = createAuthRateLimiter(
     withEndpointLimit(options.rateLimitOptions, SESSION_READ_LIMIT),
   );
+  const deleteAccountLimiter = createAuthRateLimiter(
+    withEndpointLimit(options.rateLimitOptions, STRICT_MUTATION_LIMIT),
+  );
 
   router.use(setNoStoreHeaders);
 
@@ -64,6 +67,9 @@ export function createAuthRouter(options: AuthRouterOptions): Router {
   router.post('/login', loginLimiter, controller.login);
   router.post('/logout', sessionReadLimiter, controller.logout);
   router.get('/me', sessionReadLimiter, options.requireAuth, controller.me);
+  router.patch('/profile', sessionReadLimiter, options.requireAuth, controller.updateProfile);
+  router.patch('/password', resetPasswordLimiter, options.requireAuth, controller.updatePassword);
+  router.delete('/account', deleteAccountLimiter, options.requireAuth, controller.deleteAccount);
   router.post('/forgot-password', forgotPasswordLimiter, controller.forgotPassword);
   router.get('/reset-password/validate', validateResetLimiter, controller.validateResetToken);
   router.post('/reset-password', resetPasswordLimiter, controller.resetPassword);

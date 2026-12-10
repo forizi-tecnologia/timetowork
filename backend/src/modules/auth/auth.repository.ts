@@ -29,6 +29,13 @@ export interface CompletePasswordResetInput {
   newSessionExpiresAt: Date;
 }
 
+export interface UpdatePasswordAndRotateSessionInput {
+  userId: string;
+  passwordHash: string;
+  newSessionTokenHash: string;
+  newSessionExpiresAt: Date;
+}
+
 export interface IAuthRepository {
   findUserByEmail(email: string): Promise<User | null>;
   findUserById(userId: string): Promise<User | null>;
@@ -44,6 +51,9 @@ export interface IAuthRepository {
   deleteResetTokenByHash(tokenHash: string): Promise<void>;
   findResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | null>;
   completePasswordReset(input: CompletePasswordResetInput): Promise<User>;
+  updateUserName(userId: string, name: string): Promise<User | null>;
+  updatePasswordAndRotateSession(input: UpdatePasswordAndRotateSessionInput): Promise<User | null>;
+  deleteUserById(userId: string): Promise<boolean>;
 }
 
 export class AuthRepository implements IAuthRepository {
@@ -210,4 +220,68 @@ export class AuthRepository implements IAuthRepository {
       return updatedUser;
     });
   }
+
+  async updateUserName(userId: string, name: string): Promise<User | null> {
+    try {
+      return await prisma.user.update({
+        where: { id: userId },
+        data: { name },
+      });
+    } catch (error) {
+      if (isRecordNotFoundError(error)) return null;
+
+      throw error;
+    }
+  }
+
+  async updatePasswordAndRotateSession(
+    input: UpdatePasswordAndRotateSessionInput,
+  ): Promise<User | null> {
+    try {
+      return await prisma.$transaction(async tx => {
+        const updatedUser = await tx.user.update({
+          where: { id: input.userId },
+          data: { passwordHash: input.passwordHash },
+        });
+
+        await tx.session.deleteMany({
+          where: { userId: input.userId },
+        });
+
+        await tx.session.create({
+          data: {
+            userId: input.userId,
+            tokenHash: input.newSessionTokenHash,
+            expiresAt: input.newSessionExpiresAt,
+          },
+        });
+
+        return updatedUser;
+      });
+    } catch (error) {
+      if (isRecordNotFoundError(error)) return null;
+
+      throw error;
+    }
+  }
+
+  async deleteUserById(userId: string): Promise<boolean> {
+    try {
+      await prisma.user.delete({
+        where: { id: userId },
+      });
+      return true;
+    } catch (error) {
+      if (isRecordNotFoundError(error)) return false;
+
+      throw error;
+    }
+  }
+}
+
+function isRecordNotFoundError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+
+  const code = 'code' in error ? error.code : undefined;
+  return code === 'P2025';
 }

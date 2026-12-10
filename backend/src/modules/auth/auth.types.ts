@@ -38,6 +38,19 @@ export interface ResetPasswordRequest {
   confirmPassword: string;
 }
 
+export interface UpdateProfileRequest {
+  name: string;
+}
+
+export interface UpdatePasswordRequest {
+  password: string;
+  confirmPassword: string;
+}
+
+export interface DeleteAccountRequest {
+  confirmation: string;
+}
+
 export interface ActiveSessionRecord {
   id: string;
   userId: string;

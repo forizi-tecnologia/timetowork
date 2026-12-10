@@ -21,6 +21,7 @@ const FIELD_ERROR_CODE_MAP: Record<string, string> = {
   acceptedTerms: 'AUTH_TERMS_REQUIRED',
   token: 'AUTH_RESET_TOKEN_INVALID',
   locale: 'AUTH_LOCALE_INVALID',
+  confirmation: 'AUTH_DELETE_CONFIRMATION_INVALID',
 };
 
 const nameSchema = z
@@ -108,6 +109,31 @@ const resetPasswordSchema = z
     message: 'Passwords do not match.',
   });
 
+const updateProfileSchema = z.object({
+  name: nameSchema,
+});
+
+const updatePasswordSchema = z
+  .object({
+    password: strongPasswordSchema,
+    confirmPassword: z.string({ error: 'Passwords do not match.' }),
+  })
+  .refine(data => data.password === data.confirmPassword, {
+    path: ['confirmPassword'],
+    message: 'Passwords do not match.',
+  });
+
+const deleteAccountSchema = z.object({
+  confirmation: z
+    .string({ error: 'Type the confirmation word to delete your account.' })
+    .trim()
+    .toLowerCase()
+    .refine(
+      value => value === 'confirmo' || value === 'confirm',
+      'Type the confirmation word to delete your account.',
+    ),
+});
+
 function parseOrThrow<T>(
   schema: z.ZodType<T>,
   payload: unknown,
@@ -173,4 +199,17 @@ export function validateResetPasswordInput(payload: unknown): ValidatedResetPass
     token: parsed.token,
     password: parsed.password,
   };
+}
+
+export function validateUpdateProfileInput(payload: unknown): { name: string } {
+  return parseOrThrow(updateProfileSchema, payload);
+}
+
+export function validateUpdatePasswordInput(payload: unknown): { password: string } {
+  const parsed = parseOrThrow(updatePasswordSchema, payload);
+  return { password: parsed.password };
+}
+
+export function validateDeleteAccountInput(payload: unknown): { confirmation: string } {
+  return parseOrThrow(deleteAccountSchema, payload);
 }
