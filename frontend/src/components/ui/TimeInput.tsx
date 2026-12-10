@@ -257,6 +257,7 @@ export function TimeInput({
             id={baseId}
             type="text"
             inputMode="numeric"
+            autoComplete="off"
             placeholder={HOUR_PLACEHOLDER_BY_FORMAT[timeFormat]}
             maxLength={5}
             required={required}
@@ -275,6 +276,7 @@ export function TimeInput({
             ref={minuteInputRef}
             type="text"
             inputMode="numeric"
+            autoComplete="off"
             placeholder="MM"
             maxLength={2}
             disabled={disabled}

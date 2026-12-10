@@ -18,6 +18,7 @@ describe('Input and Select', () => {
     const input = screen.getByLabelText(/Lunch time/);
     expect(input).toHaveAttribute('aria-required', 'true');
     expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAttribute('autocomplete', 'off');
     expect(screen.getByRole('alert')).toHaveTextContent('Lunch time is required.');
   });
 
@@ -38,6 +39,7 @@ describe('Input and Select', () => {
 
     const select = screen.getByLabelText(/Schedule type/);
     expect(select).toHaveAttribute('aria-required', 'true');
+    expect(select).toHaveAttribute('autocomplete', 'off');
     expect(screen.getByText('Choose continuous or split shift.')).toBeInTheDocument();
   });
 });

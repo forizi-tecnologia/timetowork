@@ -12,7 +12,7 @@ export function NotFoundPage() {
           The requested page does not exist in TimeToWork.
         </p>
         <Link to="/">
-          <Button variant="primary">Return to Dashboard</Button>
+          <Button variant="primary">Return to Time Tracking</Button>
         </Link>
       </CardContent>
     </Card>

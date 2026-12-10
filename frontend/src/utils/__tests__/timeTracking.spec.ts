@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  calculateDailySummary,
   calculateExpectedFinish,
   clearWorkEventAndFollowing,
   formatDisplayTime,
@@ -145,6 +146,44 @@ describe('timeTracking utils', () => {
         return: null,
         end: null,
       });
+    });
+
+    it('should compute morning, lunch, afternoon, worked total, and daily extra/owed with tolerance', () => {
+      const events: WorkDayEvents = {
+        start: '08:30',
+        lunch: '12:00',
+        return: '13:00',
+        end: '17:50',
+      };
+      const timeOffs = [{ id: '1', start: '15:00', end: '15:30' }];
+
+      const summary = calculateDailySummary(events, timeOffs, '2026-12-09', {
+        expectedDailyMinutes: 480,
+        workingDays: [1, 2, 3, 4, 5],
+        minOvertimeMinutes: 12,
+        minOwedMinutes: 12,
+      });
+
+      expect(summary).toEqual({
+        morningMinutes: 210,
+        lunchMinutes: 60,
+        afternoonMinutes: 260,
+        timeOffMinutes: 30,
+        workedMinutes: 470,
+        extraMinutes: 0,
+        owedMinutes: 0,
+      });
+
+      const overtimeSummary = calculateDailySummary(
+        { ...events, end: '18:15' },
+        timeOffs,
+        '2026-12-09',
+        { expectedDailyMinutes: 480, minOvertimeMinutes: 12, minOwedMinutes: 12 },
+      );
+
+      expect(overtimeSummary.workedMinutes).toBe(495);
+      expect(overtimeSummary.extraMinutes).toBe(15);
+      expect(overtimeSummary.owedMinutes).toBe(0);
     });
   });
 });

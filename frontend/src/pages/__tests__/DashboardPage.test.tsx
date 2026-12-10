@@ -17,6 +17,7 @@ vi.mock('@/services/sessionService', () => ({
     upsertByDate: vi.fn(),
     clearEventCascade: vi.fn(),
     addTimeOff: vi.fn(),
+    updateTimeOff: vi.fn(),
     removeTimeOff: vi.fn(),
   },
 }));
@@ -29,6 +30,7 @@ vi.mock('@/services/scheduleService', () => ({
 }));
 
 const TODAY = getTodayWorkDate();
+const TODAY_MONTH = TODAY.slice(0, 7);
 
 const DEFAULT_SCHEDULE: WorkScheduleDto = {
   id: 'sched-1',
@@ -41,11 +43,13 @@ const DEFAULT_SCHEDULE: WorkScheduleDto = {
   expectedEndTime: '17:30',
   expectedDailyMinutes: 480,
   minLunchMinutes: 60,
+  minOvertimeMinutes: 12,
+  minOwedMinutes: 12,
 };
 
 function makeBalance(overrides: Partial<WorkBalanceDto> = {}): WorkBalanceDto {
   return {
-    untilDate: TODAY,
+    month: TODAY_MONTH,
     completedDays: 0,
     totalWorkedMinutes: 0,
     totalExpectedMinutes: 0,
@@ -90,9 +94,9 @@ describe('DashboardPage', () => {
     vi.mocked(sessionService.getBalance).mockResolvedValue(makeBalance());
   });
 
-  it('should display extra hours and hours owed badges and keep expected finish --:-- until 3 times exist', async () => {
+  it('should render daily summary and monthly totals in the summary card without header chips', async () => {
     vi.mocked(sessionService.getBalance).mockResolvedValue(
-      makeBalance({ extraMinutes: 45, owedMinutes: 0 }),
+      makeBalance({ completedDays: 3, extraMinutes: 45, owedMinutes: 0 }),
     );
     vi.mocked(sessionService.getByDate).mockResolvedValue(
       makeSession({
@@ -106,7 +110,12 @@ describe('DashboardPage', () => {
     await waitFor(() => {
       expect(screen.getByText('+45m')).toBeInTheDocument();
     });
-    expect(screen.getByText('0m')).toBeInTheDocument();
+    expect(screen.getByText('Day Summary')).toBeInTheDocument();
+    expect(screen.getByText('3 days')).toBeInTheDocument();
+    expect(screen.getByText('Morning')).toBeInTheDocument();
+    expect(screen.getByText('Afternoon')).toBeInTheDocument();
+    expect(screen.getByText('Time off')).toBeInTheDocument();
+    expect(screen.getByText('Worked')).toBeInTheDocument();
     expect(screen.queryByText('17:30')).not.toBeInTheDocument();
   });
 
@@ -119,7 +128,7 @@ describe('DashboardPage', () => {
     renderDashboard();
 
     await waitFor(() => {
-      expect(sessionService.getByDate).toHaveBeenCalled();
+      expect(sessionService.getByDate).toHaveBeenCalledWith(TODAY);
     });
 
     await user.click(screen.getByRole('button', { name: 'Edit Start manually' }));
@@ -201,7 +210,7 @@ describe('DashboardPage', () => {
     expect(screen.queryByText('17:45')).not.toBeInTheDocument();
   });
 
-  it('should lock all edit fields on another day until unlocked via lock button', async () => {
+  it('should lock all edit fields on another day and request monthly balance for selected month', async () => {
     const user = userEvent.setup();
     vi.mocked(sessionService.getByDate).mockResolvedValue(makeSession({ id: null }));
 
@@ -212,10 +221,11 @@ describe('DashboardPage', () => {
     });
 
     const dateInput = screen.getByLabelText('Select work date');
-    fireEvent.change(dateInput, { target: { value: '2026-12-08' } });
+    fireEvent.change(dateInput, { target: { value: '2026-11-20' } });
 
     await waitFor(() => {
-      expect(sessionService.getByDate).toHaveBeenCalledWith('2026-12-08');
+      expect(sessionService.getByDate).toHaveBeenCalledWith('2026-11-20');
+      expect(sessionService.getBalance).toHaveBeenCalledWith('2026-11');
     });
 
     expect(screen.getByRole('button', { name: 'Record Start now' })).toBeDisabled();
@@ -243,5 +253,63 @@ describe('DashboardPage', () => {
 
     expect(screen.getByLabelText('Time off duration')).toHaveTextContent('1h 15m');
     expect(sessionService.addTimeOff).not.toHaveBeenCalled();
+  });
+
+  it('should edit an existing time off entry via modal and persist update', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+        timeOffs: [
+          {
+            id: 'to-1',
+            workSessionId: 'session-1',
+            startTime: localHHMMToIso(TODAY, '10:00'),
+            endTime: localHHMMToIso(TODAY, '10:30'),
+            reason: 'Coffee',
+          },
+        ],
+      }),
+    );
+    vi.mocked(sessionService.updateTimeOff).mockResolvedValue({
+      id: 'to-1',
+      workSessionId: 'session-1',
+      startTime: localHHMMToIso(TODAY, '10:00'),
+      endTime: localHHMMToIso(TODAY, '10:45'),
+      reason: 'Doctor',
+    });
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByText('1 entry · 30m')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Manual' }));
+    await user.click(screen.getByRole('button', { name: 'Edit time off 10:00 to 10:30' }));
+
+    const dialog = screen.getByRole('dialog');
+    const endHourInput = within(dialog).getByLabelText(/^End time/, { selector: 'input' });
+    const endMinuteInput = within(dialog).getByLabelText('Minutes (End time)');
+    await user.clear(endHourInput);
+    await user.clear(endMinuteInput);
+    await user.type(endHourInput, '1045');
+
+    const reasonInput = within(dialog).getByLabelText('Reason');
+    await user.clear(reasonInput);
+    await user.type(reasonInput, 'Doctor');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(sessionService.updateTimeOff).toHaveBeenCalledWith('to-1', {
+        startTime: localHHMMToIso(TODAY, '10:00'),
+        endTime: localHHMMToIso(TODAY, '10:45'),
+        reason: 'Doctor',
+      });
+    });
+
+    expect(screen.getByText('10:00 – 10:45')).toBeInTheDocument();
+    expect(screen.getByText('Doctor')).toBeInTheDocument();
   });
 });

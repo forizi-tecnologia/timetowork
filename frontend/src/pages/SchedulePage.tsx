@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Button,
   Card,
@@ -16,7 +16,7 @@ import { useNotification } from '@/hooks/useNotification';
 import { usePreferences, type ThemeMode, type TimeFormat } from '@/hooks/usePreferences';
 import { extractApiErrorMessage } from '@/services/apiClient';
 import { scheduleService } from '@/services/scheduleService';
-import type { ScheduleType } from '@/types/work';
+import type { SelectOption } from '@/types/common';
 
 const DEFAULT_TIMEZONE = 'America/Sao_Paulo';
 const DEFAULT_START_TIME = '08:30';
@@ -25,32 +25,56 @@ const DEFAULT_LUNCH_END = '14:00';
 const DEFAULT_END_TIME = '17:30';
 const DEFAULT_DAILY_MINUTES = '480';
 const DEFAULT_MIN_LUNCH_MINUTES = '60';
+const DEFAULT_MIN_OVERTIME_MINUTES = '12';
+const DEFAULT_MIN_OWED_MINUTES = '12';
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
 
-const TIME_FORMAT_OPTIONS = [
+const MIN_DAILY_MINUTES = 60;
+const MAX_SCHEDULE_MINUTES = 999;
+const MAX_TOLERANCE_MINUTES = 100;
+
+const FALLBACK_TIMEZONES = [
+  'America/Sao_Paulo',
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'Europe/London',
+  'Europe/Lisbon',
+  'Europe/Berlin',
+  'UTC',
+];
+
+const TIME_FORMAT_OPTIONS: SelectOption[] = [
   { value: '24h', label: '24-hour (17:30)' },
   { value: '12h', label: '12-hour (05:30 PM)' },
 ];
 
-const THEME_OPTIONS = [
+const THEME_OPTIONS: SelectOption[] = [
   { value: 'dark', label: 'Dark (Obsidian)' },
   { value: 'light', label: 'Light' },
 ];
 
-const SCHEDULE_TYPE_OPTIONS = [
-  { value: 'SPLIT', label: 'Split shift (with lunch break)' },
-  { value: 'CONTINUOUS', label: 'Continuous shift' },
-];
-
 const WEEKDAYS = [
+  { value: 7, label: 'Sun' },
   { value: 1, label: 'Mon' },
   { value: 2, label: 'Tue' },
   { value: 3, label: 'Wed' },
   { value: 4, label: 'Thu' },
   { value: 5, label: 'Fri' },
   { value: 6, label: 'Sat' },
-  { value: 7, label: 'Sun' },
 ];
+
+function getSupportedTimezoneList(): string[] {
+  const intlWithSupported = Intl as typeof Intl & {
+    supportedValuesOf?: (key: 'timeZone') => string[];
+  };
+
+  if (typeof intlWithSupported.supportedValuesOf === 'function')
+    return intlWithSupported.supportedValuesOf('timeZone');
+
+  return FALLBACK_TIMEZONES;
+}
 
 export function SchedulePage() {
   const notification = useNotification();
@@ -58,7 +82,6 @@ export function SchedulePage() {
   const { theme, timeFormat, setTheme, setTimeFormat } = usePreferences();
 
   const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
-  const [scheduleType, setScheduleType] = useState<ScheduleType>('SPLIT');
   const [workingDays, setWorkingDays] = useState<number[]>(DEFAULT_WORKING_DAYS);
   const [expectedStartTime, setExpectedStartTime] = useState(DEFAULT_START_TIME);
   const [expectedLunchStart, setExpectedLunchStart] = useState(DEFAULT_LUNCH_START);
@@ -66,7 +89,15 @@ export function SchedulePage() {
   const [expectedEndTime, setExpectedEndTime] = useState(DEFAULT_END_TIME);
   const [expectedDailyMinutes, setExpectedDailyMinutes] = useState(DEFAULT_DAILY_MINUTES);
   const [minLunchMinutes, setMinLunchMinutes] = useState(DEFAULT_MIN_LUNCH_MINUTES);
+  const [minOvertimeMinutes, setMinOvertimeMinutes] = useState(DEFAULT_MIN_OVERTIME_MINUTES);
+  const [minOwedMinutes, setMinOwedMinutes] = useState(DEFAULT_MIN_OWED_MINUTES);
   const [saving, setSaving] = useState(false);
+
+  const timezoneOptions = useMemo<SelectOption[]>(() => {
+    const list = getSupportedTimezoneList();
+    const withCurrent = list.includes(timezone) ? list : [timezone, ...list];
+    return withCurrent.map(tz => ({ value: tz, label: tz }));
+  }, [timezone]);
 
   useEffect(() => {
     let active = true;
@@ -79,7 +110,6 @@ export function SchedulePage() {
         if (!active) return;
 
         setTimezone(dto.timezone);
-        setScheduleType(dto.scheduleType);
         setWorkingDays(dto.workingDays);
         setExpectedStartTime(dto.expectedStartTime);
         setExpectedLunchStart(dto.expectedLunchStart ?? DEFAULT_LUNCH_START);
@@ -87,6 +117,8 @@ export function SchedulePage() {
         setExpectedEndTime(dto.expectedEndTime);
         setExpectedDailyMinutes(String(dto.expectedDailyMinutes));
         setMinLunchMinutes(String(dto.minLunchMinutes));
+        setMinOvertimeMinutes(String(dto.minOvertimeMinutes));
+        setMinOwedMinutes(String(dto.minOwedMinutes));
       } catch (error) {
         if (!active) return;
 
@@ -121,20 +153,65 @@ export function SchedulePage() {
       return;
     }
 
-    const isSplitSchedule = scheduleType === 'SPLIT';
+    const dailyMinutes = Number(expectedDailyMinutes);
+    const lunchMinutes = Number(minLunchMinutes);
+    const overtimeMinutes = Number(minOvertimeMinutes);
+    const owedMinutes = Number(minOwedMinutes);
+
+    if (
+      !Number.isInteger(dailyMinutes) ||
+      dailyMinutes < MIN_DAILY_MINUTES ||
+      dailyMinutes > MAX_SCHEDULE_MINUTES
+    ) {
+      notification.warning(
+        'Invalid expected daily minutes.',
+        `Enter a whole number between ${MIN_DAILY_MINUTES} and ${MAX_SCHEDULE_MINUTES}.`,
+      );
+      return;
+    }
+
+    if (!Number.isInteger(lunchMinutes) || lunchMinutes < 0 || lunchMinutes > MAX_SCHEDULE_MINUTES) {
+      notification.warning(
+        'Invalid minimum lunch minutes.',
+        `Enter a whole number between 0 and ${MAX_SCHEDULE_MINUTES}.`,
+      );
+      return;
+    }
+
+    if (
+      !Number.isInteger(overtimeMinutes) ||
+      overtimeMinutes < 0 ||
+      overtimeMinutes > MAX_TOLERANCE_MINUTES
+    ) {
+      notification.warning(
+        'Invalid minimum overtime.',
+        `Enter a whole number between 0 and ${MAX_TOLERANCE_MINUTES}.`,
+      );
+      return;
+    }
+
+    if (!Number.isInteger(owedMinutes) || owedMinutes < 0 || owedMinutes > MAX_TOLERANCE_MINUTES) {
+      notification.warning(
+        'Invalid minimum hours owed.',
+        `Enter a whole number between 0 and ${MAX_TOLERANCE_MINUTES}.`,
+      );
+      return;
+    }
 
     setSaving(true);
     try {
       await scheduleService.updateSchedule({
-        timezone: timezone.trim(),
-        scheduleType,
+        timezone,
+        scheduleType: 'SPLIT',
         workingDays,
         expectedStartTime,
-        expectedLunchStart: isSplitSchedule ? expectedLunchStart : null,
-        expectedLunchEnd: isSplitSchedule ? expectedLunchEnd : null,
+        expectedLunchStart,
+        expectedLunchEnd,
         expectedEndTime,
-        expectedDailyMinutes: Number(expectedDailyMinutes),
-        minLunchMinutes: Number(minLunchMinutes),
+        expectedDailyMinutes: dailyMinutes,
+        minLunchMinutes: lunchMinutes,
+        minOvertimeMinutes: overtimeMinutes,
+        minOwedMinutes: owedMinutes,
       });
       notification.success('Work schedule saved.');
     } catch (error) {
@@ -147,8 +224,6 @@ export function SchedulePage() {
     }
   }
 
-  const showSplitLunchFields = scheduleType === 'SPLIT';
-
   return (
     <div className="space-y-6">
       <div>
@@ -156,7 +231,7 @@ export function SchedulePage() {
           Work Schedule
         </h1>
         <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-          Configure display preferences, working days, shifts, expected daily hours, and minimum lunch duration.
+          Configure display preferences, working days, expected daily hours, and tolerance thresholds.
         </p>
       </div>
 
@@ -185,7 +260,7 @@ export function SchedulePage() {
         </CardContent>
       </Card>
 
-      <form onSubmit={handleSaveSchedule}>
+      <form onSubmit={handleSaveSchedule} autoComplete="off">
         <Card>
           <CardHeader>
             <CardTitle>Schedule Configuration</CardTitle>
@@ -194,22 +269,14 @@ export function SchedulePage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input
-                label="Timezone"
-                required
-                value={timezone}
-                onChange={e => setTimezone(e.target.value)}
-                helperText="IANA timezone, e.g. America/Sao_Paulo"
-              />
-              <Select
-                label="Schedule type"
-                required
-                options={SCHEDULE_TYPE_OPTIONS}
-                value={scheduleType}
-                onChange={e => setScheduleType(e.target.value as ScheduleType)}
-              />
-            </div>
+            <Select
+              label="Timezone"
+              required
+              options={timezoneOptions}
+              value={timezone}
+              onChange={e => setTimezone(e.target.value)}
+              helperText="Select your IANA timezone."
+            />
 
             <div className="space-y-2">
               <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
@@ -245,24 +312,20 @@ export function SchedulePage() {
                 value={expectedStartTime}
                 onChange={setExpectedStartTime}
               />
-              {showSplitLunchFields && (
-                <>
-                  <TimeInput
-                    label="Expected lunch start"
-                    required
-                    timeFormat={timeFormat}
-                    value={expectedLunchStart}
-                    onChange={setExpectedLunchStart}
-                  />
-                  <TimeInput
-                    label="Expected lunch end"
-                    required
-                    timeFormat={timeFormat}
-                    value={expectedLunchEnd}
-                    onChange={setExpectedLunchEnd}
-                  />
-                </>
-              )}
+              <TimeInput
+                label="Expected lunch start"
+                required
+                timeFormat={timeFormat}
+                value={expectedLunchStart}
+                onChange={setExpectedLunchStart}
+              />
+              <TimeInput
+                label="Expected lunch end"
+                required
+                timeFormat={timeFormat}
+                value={expectedLunchEnd}
+                onChange={setExpectedLunchEnd}
+              />
               <TimeInput
                 label="Expected end"
                 required
@@ -276,22 +339,45 @@ export function SchedulePage() {
               <Input
                 label="Expected daily minutes"
                 type="number"
-                min={60}
-                max={1440}
+                min={MIN_DAILY_MINUTES}
+                max={MAX_SCHEDULE_MINUTES}
                 required
                 value={expectedDailyMinutes}
                 onChange={e => setExpectedDailyMinutes(e.target.value)}
-                helperText="480 minutes equals 8 hours per workday."
+                helperText="60 to 999 minutes (480 = 8 hours)."
               />
               <Input
                 label="Minimum lunch minutes"
                 type="number"
                 min={0}
-                max={360}
+                max={MAX_SCHEDULE_MINUTES}
                 required
                 value={minLunchMinutes}
                 onChange={e => setMinLunchMinutes(e.target.value)}
-                helperText="Default minimum lunch break is 60 minutes."
+                helperText="0 to 999 minutes (default is 60)."
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="Minimum for overtime (minutes)"
+                type="number"
+                min={0}
+                max={MAX_TOLERANCE_MINUTES}
+                required
+                value={minOvertimeMinutes}
+                onChange={e => setMinOvertimeMinutes(e.target.value)}
+                helperText="0 to 100 minutes (default is 12)."
+              />
+              <Input
+                label="Minimum for hours owed (minutes)"
+                type="number"
+                min={0}
+                max={MAX_TOLERANCE_MINUTES}
+                required
+                value={minOwedMinutes}
+                onChange={e => setMinOwedMinutes(e.target.value)}
+                helperText="0 to 100 minutes (default is 12)."
               />
             </div>
           </CardContent>

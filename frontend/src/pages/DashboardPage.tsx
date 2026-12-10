@@ -1,6 +1,7 @@
 import { Clock, Coffee, Lock, LogOut, Play, Unlock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Button, ConfirmDialog, Modal, TimeInput } from '@/components/ui';
+import { Button, ConfirmDialog, Input, Modal, TimeInput } from '@/components/ui';
+import { DailySummaryCard } from '@/components/work/DailySummaryCard';
 import { TimeOffBar } from '@/components/work/TimeOffBar';
 import { WorkdayCard } from '@/components/work/WorkdayCard';
 import { useLoading } from '@/hooks/useLoading';
@@ -13,6 +14,10 @@ import type { WorkBalanceDto, WorkScheduleDto, WorkSessionDto } from '@/types/wo
 import {
   DEFAULT_EXPECTED_DAILY_MINUTES,
   DEFAULT_MIN_LUNCH_MINUTES,
+  DEFAULT_TOLERANCE_MINUTES,
+  DEFAULT_WORKING_DAYS,
+  TIME_OFF_REASON_MAX_LENGTH,
+  calculateDailySummary,
   calculateExpectedFinish,
   formatDisplayTime,
   formatDuration,
@@ -63,14 +68,16 @@ const EMPTY_EVENTS: WorkDayEvents = {
   end: null,
 };
 
-const NEUTRAL_PILL_CLASS =
-  'border-slate-200 bg-white text-slate-500 dark:border-slate-800 dark:bg-obsidian-900 dark:text-slate-400';
-const EXTRA_PILL_CLASS =
-  'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300';
-const OWED_PILL_CLASS =
-  'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300';
+function computeIntervalMinutes(start: string, end: string): number | null {
+  if (!start || !end) return null;
 
-const ZERO_DURATION = '0m';
+  const startMin = toMinutes(start);
+  const endMin = toMinutes(end);
+
+  if (startMin === -1 || endMin === -1 || endMin <= startMin) return null;
+
+  return endMin - startMin;
+}
 
 function formatAffectedSteps(keys: WorkEventKey[], includeTimeOff: boolean): string {
   const labels = keys.map(key => STEP_LABELS[key]);
@@ -129,10 +136,20 @@ export function DashboardPage() {
   const [timeOffReasonInput, setTimeOffReasonInput] = useState('');
   const [timeOffError, setTimeOffError] = useState('');
 
+  const [editingTimeOffId, setEditingTimeOffId] = useState<string | null>(null);
+  const [editTimeOffStart, setEditTimeOffStart] = useState('');
+  const [editTimeOffEnd, setEditTimeOffEnd] = useState('');
+  const [editTimeOffReason, setEditTimeOffReason] = useState('');
+  const [editTimeOffError, setEditTimeOffError] = useState('');
+
   const viewingToday = selectedDate === todayDate;
   const locked = !viewingToday && !unlocked;
+  const selectedMonth = selectedDate.slice(0, 7);
   const minLunchMinutes = schedule?.minLunchMinutes ?? DEFAULT_MIN_LUNCH_MINUTES;
   const expectedDailyMinutes = schedule?.expectedDailyMinutes ?? DEFAULT_EXPECTED_DAILY_MINUTES;
+  const workingDays = schedule?.workingDays ?? DEFAULT_WORKING_DAYS;
+  const minOvertimeMinutes = schedule?.minOvertimeMinutes ?? DEFAULT_TOLERANCE_MINUTES;
+  const minOwedMinutes = schedule?.minOwedMinutes ?? DEFAULT_TOLERANCE_MINUTES;
 
   const applySessionDto = useCallback((dto: WorkSessionDto) => {
     setEvents(mapDtoToEvents(dto));
@@ -141,23 +158,23 @@ export function DashboardPage() {
 
   const refreshBalance = useCallback(async () => {
     try {
-      const nextBalance = await sessionService.getBalance(todayDate);
+      const nextBalance = await sessionService.getBalance(selectedMonth);
       setBalance(nextBalance);
     } catch {
       // keep existing balance if background refresh fails
     }
-  }, [todayDate]);
+  }, [selectedMonth]);
 
   useEffect(() => {
     let active = true;
 
     async function loadInitial() {
-      showLoading('Loading dashboard...');
+      showLoading('Loading time tracking...');
       try {
         const [sessionDto, scheduleDto, balanceDto] = await Promise.all([
           sessionService.getByDate(selectedDate),
           scheduleService.getSchedule(),
-          sessionService.getBalance(todayDate),
+          sessionService.getBalance(selectedMonth),
         ]);
 
         if (!active) return;
@@ -181,7 +198,7 @@ export function DashboardPage() {
     return () => {
       active = false;
     };
-  }, [selectedDate, todayDate, showLoading, hideLoading, applySessionDto, notification]);
+  }, [selectedDate, selectedMonth, showLoading, hideLoading, applySessionDto, notification]);
 
   function handleDateChange(nextDate: string): void {
     if (!nextDate || nextDate === selectedDate) return;
@@ -191,12 +208,24 @@ export function DashboardPage() {
     setActiveTimeOffStart(null);
     setTimeOffError('');
     setEditingStep(null);
+    setEditingTimeOffId(null);
     setPendingClearStep(null);
   }
 
   const expectedFinish = useMemo(
     () => calculateExpectedFinish(events, timeOffs, expectedDailyMinutes, minLunchMinutes),
     [events, timeOffs, expectedDailyMinutes, minLunchMinutes],
+  );
+
+  const dailySummary = useMemo(
+    () =>
+      calculateDailySummary(events, timeOffs, selectedDate, {
+        expectedDailyMinutes,
+        workingDays,
+        minOvertimeMinutes,
+        minOwedMinutes,
+      }),
+    [events, timeOffs, selectedDate, expectedDailyMinutes, workingDays, minOvertimeMinutes, minOwedMinutes],
   );
 
   const totalTimeOffMinutes = useMemo(() => {
@@ -211,16 +240,15 @@ export function DashboardPage() {
     return total;
   }, [timeOffs]);
 
-  const draftTimeOffMinutes = useMemo(() => {
-    if (!timeOffStartInput || !timeOffEndInput) return null;
+  const draftTimeOffMinutes = useMemo(
+    () => computeIntervalMinutes(timeOffStartInput, timeOffEndInput),
+    [timeOffStartInput, timeOffEndInput],
+  );
 
-    const startMin = toMinutes(timeOffStartInput);
-    const endMin = toMinutes(timeOffEndInput);
-
-    if (startMin === -1 || endMin === -1 || endMin <= startMin) return null;
-
-    return endMin - startMin;
-  }, [timeOffStartInput, timeOffEndInput]);
+  const editTimeOffDurationMinutes = useMemo(
+    () => computeIntervalMinutes(editTimeOffStart, editTimeOffEnd),
+    [editTimeOffStart, editTimeOffEnd],
+  );
 
   const timeOffSummary = useMemo(() => {
     if (activeTimeOffStart)
@@ -440,6 +468,11 @@ export function DashboardPage() {
       return;
     }
 
+    if (timeOffReasonInput.trim().length > TIME_OFF_REASON_MAX_LENGTH) {
+      setTimeOffError(`Time off reason must be at most ${TIME_OFF_REASON_MAX_LENGTH} characters.`);
+      return;
+    }
+
     setSubmitting(true);
     try {
       const created = await sessionService.addTimeOff(selectedDate, {
@@ -470,6 +503,78 @@ export function DashboardPage() {
     }
   }
 
+  function handleOpenEditTimeOff(entry: LocalTimeOffEntry): void {
+    if (locked) return;
+
+    setEditingTimeOffId(entry.id);
+    setEditTimeOffStart(entry.start);
+    setEditTimeOffEnd(entry.end);
+    setEditTimeOffReason(entry.reason ?? '');
+    setEditTimeOffError('');
+  }
+
+  function handleCloseEditTimeOff(): void {
+    setEditingTimeOffId(null);
+    setEditTimeOffStart('');
+    setEditTimeOffEnd('');
+    setEditTimeOffReason('');
+    setEditTimeOffError('');
+  }
+
+  async function handleSaveEditTimeOff(event: FormEvent): Promise<void> {
+    event.preventDefault();
+
+    if (!editingTimeOffId || submitting || locked) return;
+
+    const otherEntries = timeOffs.filter(entry => entry.id !== editingTimeOffId);
+    const validationError = validateTimeOffEntry(
+      { start: editTimeOffStart, end: editTimeOffEnd },
+      events,
+      otherEntries,
+    );
+
+    if (validationError) {
+      setEditTimeOffError(validationError);
+      return;
+    }
+
+    if (editTimeOffReason.trim().length > TIME_OFF_REASON_MAX_LENGTH) {
+      setEditTimeOffError(
+        `Time off reason must be at most ${TIME_OFF_REASON_MAX_LENGTH} characters.`,
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const updated = await sessionService.updateTimeOff(editingTimeOffId, {
+        startTime: localHHMMToIso(selectedDate, editTimeOffStart),
+        endTime: localHHMMToIso(selectedDate, editTimeOffEnd),
+        reason: editTimeOffReason.trim() || undefined,
+      });
+
+      setTimeOffs(prev =>
+        prev.map(item =>
+          item.id === editingTimeOffId
+            ? {
+                id: updated.id,
+                start: isoToLocalHHMM(updated.startTime) ?? editTimeOffStart,
+                end: isoToLocalHHMM(updated.endTime) ?? editTimeOffEnd,
+                reason: updated.reason ?? undefined,
+              }
+            : item,
+        ),
+      );
+      handleCloseEditTimeOff();
+      await refreshBalance();
+      notification.success('Time off updated.');
+    } catch (error) {
+      setEditTimeOffError(extractApiErrorMessage(error, 'Unable to update time off.'));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleRemoveTimeOff(id: string): Promise<void> {
     if (submitting || locked) return;
 
@@ -489,29 +594,24 @@ export function DashboardPage() {
     }
   }
 
-  const pageHeading = viewingToday ? "Today's Workday" : 'Workday';
+  const pageHeading = viewingToday ? 'Time Tracking' : 'Workday Log';
   const showLockToggle = !viewingToday;
   const lockButtonVariant = locked ? 'secondary' : 'primary';
   const lockButtonAriaLabel = locked ? 'Unlock day for editing' : 'Lock day';
   const lockButtonLabel = locked ? 'Unlock' : 'Lock';
   const LockIcon = locked ? Lock : Unlock;
-
-  const extraMinutes = balance?.extraMinutes ?? 0;
-  const owedMinutes = balance?.owedMinutes ?? 0;
-  const extraPillClass = extraMinutes > 0 ? EXTRA_PILL_CLASS : NEUTRAL_PILL_CLASS;
-  const owedPillClass = owedMinutes > 0 ? OWED_PILL_CLASS : NEUTRAL_PILL_CLASS;
-  const extraLabel = extraMinutes > 0 ? `+${formatDuration(extraMinutes)}` : ZERO_DURATION;
-  const owedLabel = owedMinutes > 0 ? formatDuration(owedMinutes) : ZERO_DURATION;
   const expectedFinishLabel = formatDisplayTime(expectedFinish, timeFormat);
 
   const editingStepLabel = editingStep ? STEP_LABELS[editingStep] : 'Time';
   const modalActionPrefix = editingStep && events[editingStep] === null ? 'Set' : 'Edit';
   const modalTitle = `${modalActionPrefix} ${editingStepLabel} time`;
   const clearModalTitle = `Clear ${pendingClearStep ? STEP_LABELS[pendingClearStep] : ''} time`;
+  const editTimeOffDurationLabel =
+    editTimeOffDurationMinutes !== null ? formatDuration(editTimeOffDurationMinutes) : '--';
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {pageHeading}
@@ -519,6 +619,7 @@ export function DashboardPage() {
 
           <input
             type="date"
+            autoComplete="off"
             aria-label="Select work date"
             value={selectedDate}
             onChange={e => handleDateChange(e.target.value)}
@@ -539,23 +640,11 @@ export function DashboardPage() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm shadow-2xs dark:border-slate-800 dark:bg-obsidian-900">
-            <span className="text-slate-500 dark:text-slate-400">Expected finish:</span>
-            <span className="font-semibold tabular-nums text-slate-900 dark:text-sky-400">
-              {expectedFinishLabel}
-            </span>
-          </div>
-
-          <div className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm shadow-2xs ${extraPillClass}`}>
-            <span>Extra hours:</span>
-            <span className="font-semibold tabular-nums">{extraLabel}</span>
-          </div>
-
-          <div className={`inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm shadow-2xs ${owedPillClass}`}>
-            <span>Hours owed:</span>
-            <span className="font-semibold tabular-nums">{owedLabel}</span>
-          </div>
+        <div className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm shadow-2xs sm:self-auto dark:border-slate-800 dark:bg-obsidian-900">
+          <span className="text-slate-500 dark:text-slate-400">Expected finish:</span>
+          <span className="font-semibold tabular-nums text-slate-900 dark:text-sky-400">
+            {expectedFinishLabel}
+          </span>
         </div>
       </div>
 
@@ -600,7 +689,14 @@ export function DashboardPage() {
         }}
         onReasonInputChange={setTimeOffReasonInput}
         onSubmitManual={e => void handleAddManualTimeOff(e)}
+        onEditEntry={handleOpenEditTimeOff}
         onRemoveEntry={id => void handleRemoveTimeOff(id)}
+      />
+
+      <DailySummaryCard
+        daily={dailySummary}
+        selectedDate={selectedDate}
+        balance={balance}
       />
 
       <Modal
@@ -611,7 +707,12 @@ export function DashboardPage() {
         saving={submitting}
         maxWidthClass="max-w-xs"
       >
-        <form id="manual-step-form" onSubmit={handleSaveManualStep} className="space-y-3">
+        <form
+          id="manual-step-form"
+          autoComplete="off"
+          onSubmit={handleSaveManualStep}
+          className="space-y-3"
+        >
           <TimeInput
             label={`${editingStepLabel} time`}
             required
@@ -626,6 +727,69 @@ export function DashboardPage() {
             }}
             error={stepError}
           />
+        </form>
+      </Modal>
+
+      <Modal
+        open={editingTimeOffId !== null}
+        title="Edit Time Off"
+        onClose={handleCloseEditTimeOff}
+        formId="edit-time-off-form"
+        saving={submitting}
+        maxWidthClass="max-w-md"
+      >
+        <form
+          id="edit-time-off-form"
+          autoComplete="off"
+          onSubmit={handleSaveEditTimeOff}
+          className="space-y-4"
+        >
+          <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
+            <TimeInput
+              label="Start time"
+              required
+              autoFocus
+              timeFormat={timeFormat}
+              value={editTimeOffStart}
+              onChange={next => {
+                setEditTimeOffStart(next);
+                setEditTimeOffError('');
+              }}
+            />
+            <TimeInput
+              label="End time"
+              required
+              timeFormat={timeFormat}
+              value={editTimeOffEnd}
+              onChange={next => {
+                setEditTimeOffEnd(next);
+                setEditTimeOffError('');
+              }}
+            />
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                Duration
+              </span>
+              <div className="flex h-[38px] min-w-[72px] items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm font-semibold tabular-nums text-slate-700 dark:border-slate-700/80 dark:bg-obsidian-950/70 dark:text-sky-400">
+                {editTimeOffDurationLabel}
+              </div>
+            </div>
+          </div>
+
+          <Input
+            label="Reason"
+            type="text"
+            maxLength={TIME_OFF_REASON_MAX_LENGTH}
+            placeholder="Optional note (max 100 chars)"
+            value={editTimeOffReason}
+            onChange={e => setEditTimeOffReason(e.target.value)}
+          />
+
+          {editTimeOffError && (
+            <p role="alert" className="text-xs font-medium text-rose-600 dark:text-rose-400">
+              {editTimeOffError}
+            </p>
+          )}
         </form>
       </Modal>
 

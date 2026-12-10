@@ -14,6 +14,7 @@ export function Select({
   options,
   placeholder,
   required = false,
+  autoComplete = 'off',
   error,
   helperText,
   id,
@@ -44,6 +45,7 @@ export function Select({
       <select
         id={selectId}
         required={required}
+        autoComplete={autoComplete}
         aria-required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy}

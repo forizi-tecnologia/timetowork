@@ -19,9 +19,9 @@ export const sessionService = {
     return response.data;
   },
 
-  async getBalance(untilDate: string): Promise<WorkBalanceDto> {
+  async getBalance(month: string): Promise<WorkBalanceDto> {
     const response = await apiClient.get<WorkBalanceDto>('/sessions/balance', {
-      params: { until: untilDate },
+      params: { month },
     });
     return response.data;
   },
@@ -46,6 +46,14 @@ export const sessionService = {
       `/sessions/${workDate}/time-off`,
       payload,
     );
+    return response.data;
+  },
+
+  async updateTimeOff(
+    entryId: string,
+    payload: CreateTimeOffPayload,
+  ): Promise<TimeOffEntryDto> {
+    const response = await apiClient.put<TimeOffEntryDto>(`/time-off/${entryId}`, payload);
     return response.data;
   },
 

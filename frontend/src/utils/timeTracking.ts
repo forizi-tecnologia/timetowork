@@ -19,7 +19,29 @@ export interface LocalTimeOffEntry {
 export const WORK_EVENT_ORDER: WorkEventKey[] = ['start', 'lunch', 'return', 'end'];
 export const DEFAULT_EXPECTED_DAILY_MINUTES = 480;
 export const DEFAULT_MIN_LUNCH_MINUTES = 60;
+export const DEFAULT_TOLERANCE_MINUTES = 12;
+export const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
+export const TIME_OFF_REASON_MAX_LENGTH = 100;
 export const EMPTY_TIME_DISPLAY = '--:--';
+
+export interface DailySummary {
+  morningMinutes: number | null;
+  lunchMinutes: number | null;
+  afternoonMinutes: number | null;
+  timeOffMinutes: number;
+  workedMinutes: number | null;
+  extraMinutes: number;
+  owedMinutes: number;
+}
+
+export interface DailySummaryOptions {
+  expectedDailyMinutes?: number;
+  workingDays?: number[];
+  minOvertimeMinutes?: number;
+  minOwedMinutes?: number;
+}
+
+const SUNDAY_ISO_DAY = 7;
 
 const MINUTES_PER_HOUR = 60;
 const MINUTES_PER_DAY = 1440;
@@ -251,4 +273,87 @@ export function calculateExpectedFinish(
   }
 
   return formatMinutesToHHMM(startMin + expectedDailyMinutes + lunchDuration + totalTimeOff);
+}
+
+function getIsoWeekdayFromWorkDate(workDate: string): number {
+  const [year, month, day] = workDate.split('-').map(Number);
+  const utcDay = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return utcDay === 0 ? SUNDAY_ISO_DAY : utcDay;
+}
+
+export function calculateDailySummary(
+  events: WorkDayEvents,
+  timeOffs: LocalTimeOffEntry[],
+  workDate: string,
+  options: DailySummaryOptions = {},
+): DailySummary {
+  const expectedDailyMinutes = options.expectedDailyMinutes ?? DEFAULT_EXPECTED_DAILY_MINUTES;
+  const workingDays = options.workingDays ?? DEFAULT_WORKING_DAYS;
+  const minOvertimeMinutes = options.minOvertimeMinutes ?? DEFAULT_TOLERANCE_MINUTES;
+  const minOwedMinutes = options.minOwedMinutes ?? DEFAULT_TOLERANCE_MINUTES;
+
+  const startMin = events.start ? toMinutes(events.start) : -1;
+  const lunchMin = events.lunch ? toMinutes(events.lunch) : -1;
+  const returnMin = events.return ? toMinutes(events.return) : -1;
+  const endMin = events.end ? toMinutes(events.end) : -1;
+
+  let morningTimeOff = 0;
+  let afternoonTimeOff = 0;
+  let totalTimeOff = 0;
+
+  for (const entry of timeOffs) {
+    const entryStart = toMinutes(entry.start);
+    const entryEnd = toMinutes(entry.end);
+
+    if (entryStart === -1 || entryEnd === -1 || entryEnd <= entryStart) continue;
+
+    const duration = entryEnd - entryStart;
+    totalTimeOff += duration;
+
+    if (lunchMin !== -1 && entryEnd <= lunchMin) morningTimeOff += duration;
+    else if (returnMin !== -1 && entryStart >= returnMin) afternoonTimeOff += duration;
+  }
+
+  const morningMinutes =
+    startMin !== -1 && lunchMin !== -1
+      ? Math.max(0, lunchMin - startMin - morningTimeOff)
+      : null;
+
+  const lunchMinutes =
+    lunchMin !== -1 && returnMin !== -1 ? Math.max(0, returnMin - lunchMin) : null;
+
+  const afternoonMinutes =
+    returnMin !== -1 && endMin !== -1
+      ? Math.max(0, endMin - returnMin - afternoonTimeOff)
+      : null;
+
+  let workedMinutes: number | null = null;
+
+  if (startMin !== -1 && endMin !== -1) {
+    const lunchDeduction = lunchMinutes ?? 0;
+    workedMinutes = Math.max(0, endMin - startMin - lunchDeduction - totalTimeOff);
+  } else if (morningMinutes !== null)
+    workedMinutes = morningMinutes;
+
+  let extraMinutes = 0;
+  let owedMinutes = 0;
+
+  if (startMin !== -1 && endMin !== -1 && workedMinutes !== null) {
+    const isoDay = getIsoWeekdayFromWorkDate(workDate);
+    const expectedForDay = workingDays.includes(isoDay) ? expectedDailyMinutes : 0;
+    const diff = workedMinutes - expectedForDay;
+
+    if (diff > minOvertimeMinutes) extraMinutes = diff;
+    else if (diff < 0 && Math.abs(diff) > minOwedMinutes) owedMinutes = Math.abs(diff);
+  }
+
+  return {
+    morningMinutes,
+    lunchMinutes,
+    afternoonMinutes,
+    timeOffMinutes: totalTimeOff,
+    workedMinutes,
+    extraMinutes,
+    owedMinutes,
+  };
 }

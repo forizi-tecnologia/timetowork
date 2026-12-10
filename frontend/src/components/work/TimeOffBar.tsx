@@ -2,6 +2,7 @@ import {
   ChevronDown,
   ChevronUp,
   PauseCircle,
+  Pencil,
   Play,
   Plus,
   Square,
@@ -11,6 +12,7 @@ import { type FormEvent } from 'react';
 import { Button, Card, Input, TimeInput } from '@/components/ui';
 import type { TimeFormat } from '@/hooks/usePreferences';
 import {
+  TIME_OFF_REASON_MAX_LENGTH,
   formatDisplayTime,
   formatDuration,
   toMinutes,
@@ -36,6 +38,7 @@ export interface TimeOffBarProps {
   onEndInputChange: (value: string) => void;
   onReasonInputChange: (value: string) => void;
   onSubmitManual: (event: FormEvent) => void;
+  onEditEntry: (entry: LocalTimeOffEntry) => void;
   onRemoveEntry: (id: string) => void;
 }
 
@@ -60,6 +63,7 @@ export function TimeOffBar({
   onEndInputChange,
   onReasonInputChange,
   onSubmitManual,
+  onEditEntry,
   onRemoveEntry,
 }: TimeOffBarProps) {
   const timerVariant = activeTimer ? 'danger' : 'primary';
@@ -114,6 +118,7 @@ export function TimeOffBar({
         <div className="space-y-4 border-t border-slate-100 px-5 py-4 dark:border-slate-800/80">
           <form
             onSubmit={onSubmitManual}
+            autoComplete="off"
             className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_1.2fr_auto] sm:items-end"
           >
             <TimeInput
@@ -147,7 +152,8 @@ export function TimeOffBar({
               label="Reason"
               type="text"
               disabled={locked}
-              placeholder="Optional note"
+              maxLength={TIME_OFF_REASON_MAX_LENGTH}
+              placeholder="Optional note (max 100 chars)"
               value={reasonInput}
               onChange={e => onReasonInputChange(e.target.value)}
             />
@@ -191,18 +197,31 @@ export function TimeOffBar({
                       )}
                     </div>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={actionDisabled}
-                      onClick={() => onRemoveEntry(entry.id)}
-                      aria-label={`Remove time off ${entry.start} to ${entry.end}`}
-                    >
-                      <Trash2
-                        className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400"
-                        aria-hidden="true"
-                      />
-                    </Button>
+                    <div className="flex items-center gap-1">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={actionDisabled}
+                        onClick={() => onEditEntry(entry)}
+                        aria-label={`Edit time off ${entry.start} to ${entry.end}`}
+                        title="Edit time off"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={actionDisabled}
+                        onClick={() => onRemoveEntry(entry.id)}
+                        aria-label={`Remove time off ${entry.start} to ${entry.end}`}
+                        title="Remove time off"
+                      >
+                        <Trash2
+                          className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400"
+                          aria-hidden="true"
+                        />
+                      </Button>
+                    </div>
                   </li>
                 );
               })}

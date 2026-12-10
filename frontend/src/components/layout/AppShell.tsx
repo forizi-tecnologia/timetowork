@@ -10,7 +10,7 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { to: '/', label: 'Dashboard', icon: Clock },
+  { to: '/', label: 'Time Tracking', icon: Clock },
   { to: '/schedule', label: 'Work Schedule', icon: CalendarClock },
   { to: '/reports', label: 'Reports', icon: BarChart3 },
 ];

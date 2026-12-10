@@ -9,6 +9,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 export function Input({
   label,
   required = false,
+  autoComplete = 'off',
   error,
   helperText,
   id,
@@ -39,6 +40,7 @@ export function Input({
       <input
         id={inputId}
         required={required}
+        autoComplete={autoComplete}
         aria-required={required}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy}

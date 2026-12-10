@@ -11,6 +11,8 @@ export interface WorkScheduleDto {
   expectedEndTime: string;
   expectedDailyMinutes: number;
   minLunchMinutes: number;
+  minOvertimeMinutes: number;
+  minOwedMinutes: number;
 }
 
 export interface UpdateWorkScheduleRequest {
@@ -23,6 +25,8 @@ export interface UpdateWorkScheduleRequest {
   expectedEndTime: string;
   expectedDailyMinutes: number;
   minLunchMinutes: number;
+  minOvertimeMinutes: number;
+  minOwedMinutes: number;
 }
 
 export interface TimeOffEntryDto {
@@ -53,7 +57,7 @@ export interface UpsertWorkSessionRequest {
 }
 
 export interface WorkBalanceDto {
-  untilDate: string;
+  month: string;
   completedDays: number;
   totalWorkedMinutes: number;
   totalExpectedMinutes: number;
