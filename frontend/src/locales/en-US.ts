@@ -4,6 +4,9 @@ export const enUS: TranslationSchema = {
   common: {
     appName: 'Time to Work',
     tagline: 'Working Hours Tracker',
+    byPrefix: 'By',
+    companyName: 'Forizi',
+    companyUrl: 'https://forizi.com.br',
     languageLabel: 'Language',
     languageToggleShort: 'EN-US',
     switchToPtBr: 'Switch language to Portuguese (Brazil)',

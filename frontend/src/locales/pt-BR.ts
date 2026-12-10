@@ -4,6 +4,9 @@ export const ptBR: TranslationSchema = {
   common: {
     appName: 'Time to Work',
     tagline: 'Controle de Jornada',
+    byPrefix: 'By',
+    companyName: 'Forizi',
+    companyUrl: 'https://forizi.com.br',
     languageLabel: 'Idioma',
     languageToggleShort: 'PT-BR',
     switchToPtBr: 'Mudar idioma para Português (Brasil)',

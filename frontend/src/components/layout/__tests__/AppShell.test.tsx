@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { APP_VERSION } from '@/config/appInfo';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
 import { NotificationProvider } from '@/contexts/NotificationContext';
 import { PreferencesProvider } from '@/contexts/PreferencesContext';
@@ -124,6 +125,13 @@ describe('AppShell', () => {
     );
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.getByText('Dashboard Content')).toBeInTheDocument();
+
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent(`By Forizi · v${APP_VERSION}`);
+    const companyLink = within(footer).getByRole('link', { name: 'Forizi' });
+    expect(companyLink).toHaveAttribute('href', 'https://forizi.com.br');
+    expect(companyLink).toHaveAttribute('target', '_blank');
+    expect(companyLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('should render first-name profile link and sign out inside the mobile menu drawer', async () => {

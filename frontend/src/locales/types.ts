@@ -13,6 +13,9 @@ export interface TranslationSchema {
   common: {
     appName: string;
     tagline: string;
+    byPrefix: string;
+    companyName: string;
+    companyUrl: string;
     languageLabel: string;
     languageToggleShort: string;
     switchToPtBr: string;

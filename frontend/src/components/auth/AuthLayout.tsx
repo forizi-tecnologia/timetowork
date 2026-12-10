@@ -1,6 +1,7 @@
 import { ArrowLeft, Moon, Sun } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { AppFooter } from '@/components/layout/AppFooter';
 import {
   Card,
   CardContent,
@@ -87,6 +88,8 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
           {footer && <CardFooter className="justify-center">{footer}</CardFooter>}
         </Card>
       </main>
+
+      <AppFooter />
     </div>
   );
 }
