@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FocusEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react';
 import type { TimeFormat } from '@/hooks/usePreferences';
 
 export interface TimeInputProps {
@@ -41,6 +49,11 @@ const HOUR_PLACEHOLDER_BY_FORMAT: Record<TimeFormat, string> = {
   '24h': 'HH',
   '12h': 'hh',
 };
+
+function clampAndPad(raw: string, min: number, max: number): string {
+  const clamped = Math.min(max, Math.max(min, Number(raw)));
+  return String(clamped).padStart(2, '0');
+}
 
 function parseValueToDraft(value: string, timeFormat: TimeFormat): ParsedDraft {
   if (!value || !HHMM_FORMAT_REGEX.test(value)) return EMPTY_DRAFT;
@@ -213,19 +226,60 @@ export function TimeInput({
     if (!current) return;
 
     const { min, max } = HOUR_RANGE_BY_FORMAT[timeFormat];
-    const clamped = Math.min(max, Math.max(min, Number(current)));
-    const padded = String(clamped).padStart(2, '0');
+    const padded = clampAndPad(current, min, max);
     commitDraft({ ...draftRef.current, hour: padded }, true);
   }
 
   function handleMinuteBlur(event: FocusEvent<HTMLInputElement>): void {
     const current = event.target.value.replace(/\D/g, '').slice(0, 2);
+    const { min, max } = HOUR_RANGE_BY_FORMAT[timeFormat];
 
-    if (!current) return;
+    if (!current) {
+      if (draftRef.current.hour.length > 0 && event.relatedTarget !== hourInputRef.current) {
+        const paddedHour = clampAndPad(draftRef.current.hour, min, max);
+        commitDraft({ ...draftRef.current, hour: paddedHour, minute: '00' }, true);
+      }
 
-    const clamped = Math.min(MAX_MINUTE, Math.max(0, Number(current)));
-    const padded = String(clamped).padStart(2, '0');
-    commitDraft({ ...draftRef.current, minute: padded }, true);
+      return;
+    }
+
+    const paddedHour =
+      draftRef.current.hour.length > 0
+        ? clampAndPad(draftRef.current.hour, min, max)
+        : draftRef.current.hour;
+    const paddedMinute = clampAndPad(current, 0, MAX_MINUTE);
+    commitDraft({ ...draftRef.current, hour: paddedHour, minute: paddedMinute }, true);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (event.key !== 'Enter') return;
+
+    const { hour, minute, period } = draftRef.current;
+
+    if (!hour) return;
+
+    if (hour.length === 2 && minute.length === 2) return;
+
+    const { min, max } = HOUR_RANGE_BY_FORMAT[timeFormat];
+    const normalizedHour = clampAndPad(hour, min, max);
+    const normalizedMinute = minute === '' ? '00' : clampAndPad(minute, 0, MAX_MINUTE);
+    const form = event.currentTarget.form;
+
+    if (form) event.preventDefault();
+
+    commitDraft(
+      {
+        hour: normalizedHour,
+        minute: normalizedMinute,
+        period,
+      },
+      true,
+    );
+
+    if (form)
+      window.setTimeout(() => {
+        form.requestSubmit();
+      }, 0);
   }
 
   function handlePeriodSelect(period: Period): void {
@@ -269,6 +323,7 @@ export function TimeInput({
             value={draft.hour}
             onChange={handleHourChange}
             onBlur={handleHourBlur}
+            onKeyDown={handleKeyDown}
             className="w-9 bg-transparent py-0.5 text-center text-sm font-medium tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed disabled:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <span className="text-sm font-semibold text-slate-400 dark:text-slate-500">:</span>
@@ -285,6 +340,7 @@ export function TimeInput({
             value={draft.minute}
             onChange={handleMinuteChange}
             onBlur={handleMinuteBlur}
+            onKeyDown={handleKeyDown}
             className="w-9 bg-transparent py-0.5 text-center text-sm font-medium tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed disabled:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
         </div>

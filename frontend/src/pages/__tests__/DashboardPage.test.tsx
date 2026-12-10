@@ -376,4 +376,38 @@ describe('DashboardPage', () => {
     expect(screen.getByText('3 dias')).toBeInTheDocument();
     expect(screen.getByText('Nenhuma ausência registrada')).toBeInTheDocument();
   });
+
+  it('should save HH:00 when typing only the hour and pressing Enter in the manual entry modal', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+      }),
+    );
+    vi.mocked(sessionService.upsertByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+        lunchTime: localHHMMToIso(TODAY, '13:00'),
+      }),
+    );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByText('08:30')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Edit Lunch manually' }));
+
+    const dialog = screen.getByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Lunch time'), '13{Enter}');
+
+    await waitFor(() => {
+      expect(sessionService.upsertByDate).toHaveBeenCalledWith(TODAY, {
+        lunchTime: localHHMMToIso(TODAY, '13:00'),
+      });
+    });
+
+    expect(screen.getByText('13:00')).toBeInTheDocument();
+  });
 });
