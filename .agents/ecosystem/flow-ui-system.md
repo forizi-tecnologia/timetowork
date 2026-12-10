@@ -16,7 +16,16 @@ All shared UI controls live in `src/components/ui/` and are exported from `src/c
 - `LoadingOverlay`: Full-page overlay rendered at root level via `LoadingContext` displaying `LoadingSpinner` + contextual message (e.g., `"Loading work sessions..."`, `"Generating the report..."`, `"Saving your work schedule..."`, `"Loading dashboard..."`).
 - `NotificationContainer`: Toast stack rendered via `NotificationContext` supporting `success`, `error`, `warning`, `info`.
 - `LanguageToggle`: Accessible `PT-BR` / `EN-US` locale toggle connected to `I18nContext`.
+- `EmailInput`: Accessible email input (`type="email"`, `inputMode="email"`) with built-in required/format/254-char validation on blur & post-blur changes, localized `pt-BR`/`en-US` messages via `useI18n()`, optional `onValidChange`, and external `error` override.
 - `PasswordInput`: Accessible password input with show/hide eye toggle, `required` indicator, `error`, `helperText`, and pass-through `autoComplete`.
+- `TimeInput`: Dual-mode (`24h` / `12h`) accessible time input supporting masked typing and quick adjustments.
+
+## Design System Portal (`/ui` — Storybook 9)
+
+- Storybook documentation builds into `frontend/dist/ui` during `pnpm --dir frontend run build` (`pnpm --dir frontend run build-storybook`) and runs live via `pnpm --dir frontend run storybook`.
+- Served at `/ui` in Vite dev/preview (`vite.config.ts` static middleware with `/ui` -> `/ui/` redirect, excluded from Workbox PWA fallback via `navigateFallbackDenylist: [/^\/ui/, /^\/api/]`) and Nginx (`nginx.conf`).
+- Includes `src/stories/Introduction.mdx` (`Design System/Overview & Standards`) documenting design tokens (`index.css`), i18n rules, component reuse standards, autocomplete rules, and the strict ban on `"com sucesso"` / `"successfully"` in success messages.
+- Includes global Storybook toolbar controls for **Theme (`dark`/`light`)** and **Locale (`pt-BR`/`en-US`)** synced through `StoryRuntimeSync`.
 
 ## Internationalization (`frontend/src/locales/`, `I18nContext`)
 
@@ -26,5 +35,6 @@ All shared UI controls live in `src/components/ui/` and are exported from `src/c
 ## Rules
 
 - Do not render `LoadingOverlay` for synchronous/instant interactions.
+- Strictly prohibited: NEVER include `"successfully"` or `"com sucesso"` in any success toast, alert, or confirmation message (the green UI state already communicates success).
 - Always show entity-specific feedback messages (`"Work schedule saved."`, `"Time entry saved."`, `"Time off saved."`, `"Report generated."`, `"Work session updated."`) — never generic `"Saved successfully."`.
-- All mandatory inputs clearly indicate they are required and render specific validation messages.
+- All mandatory inputs clearly indicate they are required and render specific validation messages. Every new UI component must add Storybook stories in `frontend/src/components/.../*.stories.tsx`.

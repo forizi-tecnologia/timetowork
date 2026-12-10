@@ -14,14 +14,20 @@ Always use the shared primitives instead of raw HTML elements or ad-hoc wrappers
 | Primitive | File | Use for |
 |---|---|---|
 | `Button` | `Button.tsx` | Primary, secondary, danger, ghost actions (`loading`, `disabled`, prevents double submit) |
-| `Input` | `Input.tsx` | Text, email, password, time, date inputs with label, `*` required indicator, and field error |
+| `Input` | `Input.tsx` | Text, number, date inputs with label, `*` required indicator, and field error |
+| `EmailInput` | `EmailInput.tsx` | Email fields with built-in required/format/254-char rules and localized error feedback |
+| `PasswordInput` | `PasswordInput.tsx` | Password fields with show/hide toggle, label, `*` indicator, and field error |
 | `Select` | `Select.tsx` | Dropdown selection with label, `*` required indicator, and field error |
+| `TimeInput` | `TimeInput.tsx` | Dual-mode (`24h`/`12h`) masked time inputs |
 | `Card` | `Card.tsx` | Structured surface containers (`CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`) |
 | `Modal` | `Modal.tsx` | Accessible dialogs with Escape handling, backdrop control, and focus management |
 | `ConfirmDialog` | `ConfirmDialog.tsx` | Destructive/important action confirmation built on `Modal` |
 | `LoadingSpinner` | `LoadingSpinner.tsx` | Inline or button spinner |
 | `LoadingOverlay` | `LoadingOverlay.tsx` | Full-page blocking overlay with spinner and contextual message |
 | `NotificationContainer` | `NotificationContainer.tsx` | Accessible toast notifications (`success`, `error`, `warning`, `info`) |
+| `LanguageToggle` | `LanguageToggle.tsx` | Accessible `PT-BR` / `EN-US` locale switcher |
+
+All design system components, tokens, and standards are documented in Storybook at `/ui` (`frontend/.storybook/`, `frontend/src/**/*.stories.tsx`, `frontend/src/stories/Introduction.mdx`). Keep Storybook stories updated whenever UI primitives change.
 
 ## Loading Behavior
 
@@ -46,11 +52,11 @@ Always use the shared primitives instead of raw HTML elements or ad-hoc wrappers
 
 ## Feedback Messages (Notifications)
 
-- NEVER use generic success messages (`"Saved successfully."`, `"Operation completed successfully."`, `"Updated successfully."`).
+- NEVER use generic success messages (`"Saved."`, `"Updated."`) and NEVER include the phrases `"successfully"` or `"com sucesso"` in any success message — green status styling and confirmation icons already communicate success.
 - Always reference the specific entity or action:
-  - `"Work schedule saved."`
-  - `"Time entry saved."`
-  - `"Time off saved."`
-  - `"Report generated."`
-  - `"Work session updated."`
+  - `"Work schedule saved."` / `"Jornada de trabalho salva."`
+  - `"Time entry saved."` / `"Registro de ponto salvo."`
+  - `"Time off saved."` / `"Ausência salva."`
+  - `"Report generated."` / `"Relatório gerado."`
+  - `"Work session updated."` / `"Sessão de trabalho atualizada."`
 - Error notifications must clearly state what failed and why when available.
