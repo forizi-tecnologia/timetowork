@@ -22,8 +22,8 @@ RUN npm install -g pnpm@12.18.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/prisma ./prisma
+RUN pnpm exec prisma generate
 COPY --from=builder /app/dist ./dist
 
 EXPOSE 4000
