@@ -19,6 +19,7 @@ export function errorHandler(
     res.status(err.statusCode).json({
       message: err.message,
       code: err.code,
+      ...(err.params ? { params: err.params } : {}),
     });
     return;
   }

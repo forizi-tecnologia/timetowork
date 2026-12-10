@@ -53,7 +53,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     const sessionRepo = buildEmptySessionRepo();
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       scheduleRepository: buildScheduleRepo(),
       sessionRepository: sessionRepo,
     });
@@ -98,7 +98,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     };
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       scheduleRepository: buildScheduleRepo(),
       sessionRepository: sessionRepo,
     });
@@ -109,6 +109,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
 
     expect(invalidRes.status).toBe(400);
     expect(invalidRes.body.message).toBe('Start time must be earlier than lunch time.');
+    expect(invalidRes.body.code).toBe('SESSION_START_BEFORE_LUNCH');
 
     const validRes = await request(app)
       .put('/api/sessions/2026-12-09')
@@ -116,6 +117,79 @@ describe('Sessions, Time Off, and Schedule routes', () => {
 
     expect(validRes.status).toBe(200);
     expect(validRes.body.lunchTime).toBe('2026-12-09T15:00:00.000Z');
+  });
+
+  it('should return machine-readable error code and params for minimum lunch duration violations', async () => {
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: buildEmptySessionRepo(),
+    });
+
+    const sessionRes = await request(app)
+      .put('/api/sessions/2026-12-09')
+      .send({
+        startTime: '2026-12-09T11:30:00.000Z',
+        lunchTime: '2026-12-09T15:00:00.000Z',
+        returnTime: '2026-12-09T15:30:00.000Z',
+      });
+
+    expect(sessionRes.status).toBe(400);
+    expect(sessionRes.body).toEqual({
+      message: 'Lunch duration must be at least 1 hour.',
+      code: 'SESSION_LUNCH_MIN_DURATION',
+      params: { minLunchMinutes: 60 },
+    });
+
+    const scheduleRes = await request(app).put('/api/schedule').send({
+      timezone: 'America/Sao_Paulo',
+      scheduleType: 'SPLIT',
+      workingDays: [1, 2, 3, 4, 5],
+      expectedStartTime: '08:30',
+      expectedLunchStart: '13:00',
+      expectedLunchEnd: '13:30',
+      expectedEndTime: '17:30',
+      expectedDailyMinutes: 480,
+      minLunchMinutes: 60,
+      minOvertimeMinutes: 12,
+      minOwedMinutes: 12,
+    });
+
+    expect(scheduleRes.status).toBe(400);
+    expect(scheduleRes.body).toEqual({
+      message: 'Expected lunch break cannot be shorter than the minimum 60 minutes.',
+      code: 'SCHEDULE_LUNCH_MIN_DURATION',
+      params: { minLunchMinutes: 60 },
+    });
+  });
+
+  it('should reject non-string timestamps and invalid or oversized session notes', async () => {
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: buildEmptySessionRepo(),
+    });
+
+    const badTimestampRes = await request(app)
+      .put('/api/sessions/2026-12-09')
+      .send({ startTime: 12345 });
+
+    expect(badTimestampRes.status).toBe(400);
+    expect(badTimestampRes.body.code).toBe('SESSION_INVALID_TIMESTAMP');
+
+    const badNotesTypeRes = await request(app)
+      .put('/api/sessions/2026-12-09')
+      .send({ notes: { text: 'invalid' } });
+
+    expect(badNotesTypeRes.status).toBe(400);
+    expect(badNotesTypeRes.body.code).toBe('VALIDATION_ERROR');
+
+    const longNotesRes = await request(app)
+      .put('/api/sessions/2026-12-09')
+      .send({ notes: 'x'.repeat(1001) });
+
+    expect(longNotesRes.status).toBe(400);
+    expect(longNotesRes.body.code).toBe('VALIDATION_ERROR');
   });
 
   it('should cascade-clear subsequent events when clearing return time', async () => {
@@ -143,7 +217,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     };
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       scheduleRepository: buildScheduleRepo(),
       sessionRepository: sessionRepo,
     });
@@ -175,7 +249,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     };
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       timeOffRepository: timeOffRepo,
     });
 
@@ -226,7 +300,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     };
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       timeOffRepository: timeOffRepo,
     });
 
@@ -257,7 +331,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     };
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       sessionRepository: {
         ...buildEmptySessionRepo(),
         findByUserAndDate: jest.fn().mockResolvedValue(existingSession),
@@ -280,11 +354,12 @@ describe('Sessions, Time Off, and Schedule routes', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('Time off reason must be at most 100 characters.');
+    expect(res.body.code).toBe('TIME_OFF_REASON_TOO_LONG');
   });
 
   it('should reject schedule limits above 999 or 100 minutes', async () => {
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       scheduleRepository: buildScheduleRepo(),
     });
 
@@ -303,6 +378,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     });
 
     expect(dailyRes.status).toBe(400);
+    expect(dailyRes.body.code).toBe('SCHEDULE_INVALID_DAILY_MINUTES');
 
     const toleranceRes = await request(app).put('/api/schedule').send({
       timezone: 'America/Sao_Paulo',
@@ -319,13 +395,14 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     });
 
     expect(toleranceRes.status).toBe(400);
+    expect(toleranceRes.body.code).toBe('SCHEDULE_INVALID_MIN_OVERTIME');
   });
 
   it('should save and return updated work schedule', async () => {
     const scheduleRepo = buildScheduleRepo();
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       scheduleRepository: scheduleRepo,
     });
 
@@ -408,7 +485,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     };
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       scheduleRepository: scheduleRepo,
       sessionRepository: sessionRepo,
     });
@@ -451,7 +528,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
     };
 
     const app = createApp({
-      resolveDefaultUserId: async () => USER_ID,
+      resolveTestUserId: async () => USER_ID,
       scheduleRepository: buildScheduleRepo(),
       sessionRepository: sessionRepo,
     });

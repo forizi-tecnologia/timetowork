@@ -23,6 +23,7 @@ function normalizeReason(raw: unknown): string | null {
   if (trimmed.length > TIME_OFF_REASON_MAX_LENGTH)
     throw new ValidationError(
       `Time off reason must be at most ${TIME_OFF_REASON_MAX_LENGTH} characters.`,
+      'TIME_OFF_REASON_TOO_LONG',
     );
 
   return trimmed;
@@ -46,7 +47,10 @@ export class TimeOffService {
     const session = await this.sessionRepository.findByUserAndDate(userId, workDate);
 
     if (!session || !session.startTime)
-      throw new ValidationError('Register your workday start time before adding time off.');
+      throw new ValidationError(
+        'Register your workday start time before adding time off.',
+        'TIME_OFF_WORK_START_REQUIRED',
+      );
 
     validateTimeOffBounds(
       { startTime, endTime },
@@ -78,12 +82,12 @@ export class TimeOffService {
     payload: CreateTimeOffRequest,
   ): Promise<TimeOffEntryDto> {
     if (!UUID_PATTERN.test(entryId))
-      throw new NotFoundError('Time off entry not found.');
+      throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
     const existing = await this.timeOffRepository.findByIdForUser(entryId, userId);
 
     if (!existing)
-      throw new NotFoundError('Time off entry not found.');
+      throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
     const startTime = parseRequiredTimestamp(payload.startTime, 'Time off start time');
     const endTime = parseRequiredTimestamp(payload.endTime, 'Time off end time');
@@ -113,12 +117,12 @@ export class TimeOffService {
 
   async remove(userId: string, entryId: string): Promise<void> {
     if (!UUID_PATTERN.test(entryId))
-      throw new NotFoundError('Time off entry not found.');
+      throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
     const existing = await this.timeOffRepository.findByIdForUser(entryId, userId);
 
     if (!existing)
-      throw new NotFoundError('Time off entry not found.');
+      throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
     await this.timeOffRepository.deleteById(existing.id);
   }

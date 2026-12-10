@@ -3,6 +3,7 @@ import {
   DEFAULT_EXPECTED_DAILY_MINUTES,
   DEFAULT_MIN_LUNCH_MINUTES,
   DEFAULT_TOLERANCE_MINUTES,
+  SESSION_NOTES_MAX_LENGTH,
   WORK_EVENT_ORDER,
   calculateDayAdjustedBalanceMinutes,
   formatWorkDate,
@@ -148,10 +149,25 @@ export class WorkSessionService {
       }
     }
 
-    const notes =
-      payload.notes !== undefined
-        ? payload.notes?.trim() || null
-        : existing?.notes ?? null;
+    let notes: string | null = existing?.notes ?? null;
+
+    if (payload.notes !== undefined) {
+      if (payload.notes === null) {
+        notes = null;
+      } else if (typeof payload.notes !== 'string') {
+        throw new ValidationError('Notes must be a string.', 'VALIDATION_ERROR');
+      } else {
+        const trimmedNotes = payload.notes.trim();
+
+        if (trimmedNotes.length > SESSION_NOTES_MAX_LENGTH)
+          throw new ValidationError(
+            `Notes must be at most ${SESSION_NOTES_MAX_LENGTH} characters.`,
+            'VALIDATION_ERROR',
+          );
+
+        notes = trimmedNotes || null;
+      }
+    }
 
     const saved = await this.sessionRepository.upsertSession(userId, workDate, {
       ...mergedEvents,
@@ -166,16 +182,17 @@ export class WorkSessionService {
     rawDate: string,
     rawEventKey: string,
   ): Promise<WorkSessionDto> {
-    if (!isValidEventKey(rawEventKey)) {
-      throw new ValidationError('Event key must be start, lunch, return, or end.');
-    }
+    if (!isValidEventKey(rawEventKey))
+      throw new ValidationError(
+        'Event key must be start, lunch, return, or end.',
+        'SESSION_INVALID_EVENT_KEY',
+      );
 
     const workDate = parseWorkDate(rawDate);
     const existing = await this.sessionRepository.findByUserAndDate(userId, workDate);
 
-    if (!existing) {
-      throw new NotFoundError('Work session not found.');
-    }
+    if (!existing)
+      throw new NotFoundError('Work session not found.', 'SESSION_NOT_FOUND');
 
     const clearedEvents: ChronologicalEvents = {
       startTime: existing.startTime,

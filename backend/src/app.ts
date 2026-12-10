@@ -2,6 +2,8 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import { AuthRepository, type IAuthRepository } from './modules/auth/auth.repository';
+import { createAuthRouter } from './modules/auth/auth.routes';
 import { createHealthRouter } from './modules/health/health.routes';
 import type { IHealthRepository } from './modules/health/health.repository';
 import { createScheduleRouter } from './modules/schedules/schedules.routes';
@@ -14,19 +16,25 @@ import {
 } from './modules/time-off/time-off.routes';
 import type { ITimeOffRepository } from './modules/time-off/time-off.repository';
 import { env } from './shared/config/env';
+import type { IEmailSender } from './shared/email/email.types';
 import { errorHandler, notFoundHandler } from './shared/middleware/errorHandler';
-import { createUserContextMiddleware } from './shared/middleware/userContext';
+import type { AuthRateLimitOptions } from './shared/middleware/rateLimit';
+import { createRequireAuthMiddleware } from './shared/middleware/userContext';
 
 export interface AppDependencies {
   healthRepository?: IHealthRepository;
+  authRepository?: IAuthRepository;
+  emailSender?: IEmailSender;
   scheduleRepository?: IWorkScheduleRepository;
   sessionRepository?: IWorkSessionRepository;
   timeOffRepository?: ITimeOffRepository;
-  resolveDefaultUserId?: () => Promise<string>;
+  resolveTestUserId?: () => Promise<string>;
+  rateLimitOptions?: AuthRateLimitOptions;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
   const app = express();
+  app.set('trust proxy', env.trustProxy);
 
   app.use(helmet());
   app.use(
@@ -38,23 +46,34 @@ export function createApp(deps: AppDependencies = {}): Express {
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
-  app.use('/api/health', createHealthRouter(deps.healthRepository));
+  const authRepository = deps.authRepository ?? new AuthRepository();
+  const requireAuth = createRequireAuthMiddleware(authRepository, deps.resolveTestUserId);
 
-  const userContext = createUserContextMiddleware(deps.resolveDefaultUserId);
-  app.use('/api/schedule', userContext, createScheduleRouter(deps.scheduleRepository));
+  app.use('/api/health', createHealthRouter(deps.healthRepository));
+  app.use(
+    '/api/auth',
+    createAuthRouter({
+      authRepository,
+      emailSender: deps.emailSender,
+      requireAuth,
+      rateLimitOptions: deps.rateLimitOptions,
+    }),
+  );
+
+  app.use('/api/schedule', requireAuth, createScheduleRouter(deps.scheduleRepository));
   app.use(
     '/api/sessions/:workDate/time-off',
-    userContext,
+    requireAuth,
     createSessionTimeOffRouter(deps.timeOffRepository, deps.sessionRepository),
   );
   app.use(
     '/api/sessions',
-    userContext,
+    requireAuth,
     createSessionsRouter(deps.sessionRepository, deps.scheduleRepository),
   );
   app.use(
     '/api/time-off',
-    userContext,
+    requireAuth,
     createTimeOffRouter(deps.timeOffRepository, deps.sessionRepository),
   );
 

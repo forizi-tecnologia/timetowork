@@ -97,7 +97,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
       }
 
       return tx.workSession.update({
-        where: { id: sessionId },
+        where: { id: sessionId, userId },
         data: clearedEvents,
         include: {
           timeOffs: {
