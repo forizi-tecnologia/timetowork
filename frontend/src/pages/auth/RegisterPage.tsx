@@ -8,13 +8,12 @@ import {
   getPasswordErrorMessage,
 } from '@/components/auth/authFormErrors';
 import { PasswordRulesChecklist } from '@/components/auth/PasswordRulesChecklist';
-import { Button, Input, PasswordInput } from '@/components/ui';
+import { Button, EmailInput, Input, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
 import { useLoading } from '@/hooks/useLoading';
 import { useNotification } from '@/hooks/useNotification';
 import {
-  EMAIL_MAX_LENGTH,
   NAME_MAX_LENGTH,
   PASSWORD_MAX_LENGTH,
 } from '@/utils/authValidation';
@@ -168,9 +167,8 @@ export function RegisterPage() {
           disabled={submitting}
         />
 
-        <Input
+        <EmailInput
           name="email"
-          type="email"
           label={t.auth.register.emailLabel}
           placeholder={t.auth.register.emailPlaceholder}
           value={email}
@@ -180,8 +178,6 @@ export function RegisterPage() {
             if (errors.email) setErrors(prev => ({ ...prev, email: undefined }));
           }}
           error={errors.email}
-          autoComplete="email"
-          maxLength={EMAIL_MAX_LENGTH}
           required
           disabled={submitting}
         />

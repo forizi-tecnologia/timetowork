@@ -9,6 +9,7 @@ export {
   type CardProps,
 } from './Card';
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
+export { EmailInput, type EmailInputProps } from './EmailInput';
 export { Input, type InputProps } from './Input';
 export { LanguageToggle, type LanguageToggleProps } from './LanguageToggle';
 export { LoadingOverlay, type LoadingOverlayProps } from './LoadingOverlay';

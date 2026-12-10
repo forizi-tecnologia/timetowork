@@ -3,13 +3,12 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthLayout } from '@/components/auth/AuthLayout';
 import { getEmailErrorMessage } from '@/components/auth/authFormErrors';
-import { Button, Input } from '@/components/ui';
+import { Button, EmailInput } from '@/components/ui';
 import { useI18n } from '@/hooks/useI18n';
 import { useLoading } from '@/hooks/useLoading';
 import { useNotification } from '@/hooks/useNotification';
 import { interpolate } from '@/locales';
 import { authService } from '@/services/authService';
-import { EMAIL_MAX_LENGTH } from '@/utils/authValidation';
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -79,9 +78,8 @@ export function ForgotPasswordPage() {
         </div>
       ) : (
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          <Input
+          <EmailInput
             name="email"
-            type="email"
             label={t.auth.forgotPassword.emailLabel}
             placeholder={t.auth.forgotPassword.emailPlaceholder}
             value={email}
@@ -91,8 +89,6 @@ export function ForgotPasswordPage() {
               if (emailError) setEmailError(undefined);
             }}
             error={emailError}
-            autoComplete="email"
-            maxLength={EMAIL_MAX_LENGTH}
             required
             disabled={submitting}
           />
