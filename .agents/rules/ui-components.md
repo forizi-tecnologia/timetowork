@@ -19,6 +19,7 @@ Always use the shared primitives instead of raw HTML elements or ad-hoc wrappers
 | `PasswordInput` | `PasswordInput.tsx` | Password fields with show/hide toggle, label, `*` indicator, and field error |
 | `Select` | `Select.tsx` | Dropdown selection with label, `*` required indicator, and field error |
 | `TimeInput` | `TimeInput.tsx` | Dual-mode (`24h`/`12h`) masked time inputs |
+| `DatePicker` | `DatePicker.tsx` | Custom calendar popover (`DD/MM/YYYY`, month switcher, `Today` shortcut, non-working day styling) |
 | `Card` | `Card.tsx` | Structured surface containers (`CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `CardFooter`) |
 | `Modal` | `Modal.tsx` | Accessible dialogs with Escape handling, backdrop control, and focus management |
 | `ConfirmDialog` | `ConfirmDialog.tsx` | Destructive/important action confirmation built on `Modal` |

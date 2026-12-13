@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
@@ -290,12 +290,19 @@ describe('DashboardPage', () => {
       expect(sessionService.getByDate).toHaveBeenCalledWith(TODAY);
     });
 
-    const dateInput = screen.getByLabelText('Select work date');
-    fireEvent.change(dateInput, { target: { value: '2026-11-20' } });
+    const [year, month] = TODAY.split('-').map(Number);
+    const prevDate = new Date(Date.UTC(year, month - 2, 20));
+    const prevIso = prevDate.toISOString().slice(0, 10);
+    const prevMonth = prevIso.slice(0, 7);
+    const prevButtonLabel = formatWorkDateDDMMYYYY(prevIso);
+
+    await user.click(screen.getByRole('button', { name: 'Select work date' }));
+    await user.click(screen.getByRole('button', { name: 'Previous month' }));
+    await user.click(screen.getByRole('button', { name: prevButtonLabel }));
 
     await waitFor(() => {
-      expect(sessionService.getByDate).toHaveBeenCalledWith('2026-11-20');
-      expect(sessionService.getBalance).toHaveBeenCalledWith('2026-11');
+      expect(sessionService.getByDate).toHaveBeenCalledWith(prevIso);
+      expect(sessionService.getBalance).toHaveBeenCalledWith(prevMonth);
     });
 
     expect(screen.getByRole('button', { name: 'Record Start now' })).toBeDisabled();
@@ -442,6 +449,7 @@ describe('DashboardPage', () => {
   });
 
   it('should display non-working day overtime notice on weekend and hide it on scheduled working days', async () => {
+    const user = userEvent.setup();
     vi.mocked(sessionService.getByDate).mockResolvedValue(makeSession({ id: null }));
 
     renderDashboard();
@@ -450,16 +458,29 @@ describe('DashboardPage', () => {
       expect(sessionService.getByDate).toHaveBeenCalledWith(TODAY);
     });
 
-    const dateInput = screen.getByLabelText('Select work date');
+    const [year, month] = TODAY.split('-').map(Number);
+    let saturdayIso = '';
+    let fridayIso = '';
 
-    fireEvent.change(dateInput, { target: { value: '2026-12-12' } });
+    for (let day = 1; day <= 28; day++) {
+      const candidate = new Date(Date.UTC(year, month - 1, day));
+      const isoWeekday = candidate.getUTCDay() === 0 ? 7 : candidate.getUTCDay();
+      const iso = candidate.toISOString().slice(0, 10);
+
+      if (isoWeekday === 6 && !saturdayIso) saturdayIso = iso;
+      if (isoWeekday === 5 && !fridayIso) fridayIso = iso;
+    }
+
+    await user.click(screen.getByRole('button', { name: 'Select work date' }));
+    await user.click(screen.getByRole('button', { name: formatWorkDateDDMMYYYY(saturdayIso) }));
     await waitFor(() => {
       expect(
         screen.getByText('Non-working day · hours count as overtime'),
       ).toBeInTheDocument();
     });
 
-    fireEvent.change(dateInput, { target: { value: '2026-12-11' } });
+    await user.click(screen.getByRole('button', { name: 'Select work date' }));
+    await user.click(screen.getByRole('button', { name: formatWorkDateDDMMYYYY(fridayIso) }));
     await waitFor(() => {
       expect(
         screen.queryByText('Non-working day · hours count as overtime'),

@@ -1,6 +1,6 @@
-import { Calendar, Clock, Coffee, Lock, LogOut, Play, Unlock } from 'lucide-react';
+import { Clock, Coffee, Lock, LogOut, Play, Unlock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Button, ConfirmDialog, Input, Modal, TimeInput } from '@/components/ui';
+import { Button, ConfirmDialog, DatePicker, Input, Modal, TimeInput } from '@/components/ui';
 import { DailySummaryCard } from '@/components/work/DailySummaryCard';
 import { LiveTimerCard } from '@/components/work/LiveTimerCard';
 import { MonthlySummaryCard } from '@/components/work/MonthlySummaryCard';
@@ -26,7 +26,6 @@ import {
   formatDisplayTime,
   formatDuration,
   formatLongWorkDate,
-  formatWorkDateDDMMYYYY,
   getCurrentTimeHHMM,
   getEventsToClear,
   getTodayWorkDate,
@@ -676,7 +675,6 @@ export function DashboardPage() {
   const lockButtonLabel = locked ? t.dashboard.unlockLabel : t.dashboard.lockLabel;
   const LockIcon = locked ? Lock : Unlock;
   const expectedFinishLabel = formatDisplayTime(expectedFinish, timeFormat);
-  const formattedDateInputLabel = formatWorkDateDDMMYYYY(selectedDate);
   const expectedFinishSpotlightClass = expectedFinish
     ? 'border-sky-300 bg-sky-50/90 shadow-sm dark:border-sky-500/55 dark:bg-sky-500/12 dark:shadow-[0_0_24px_-6px_rgba(14,165,233,0.45)]'
     : 'border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-obsidian-900';
@@ -708,18 +706,12 @@ export function DashboardPage() {
             <p className="text-sm text-slate-500 dark:text-slate-400">{formattedWorkDate}</p>
           </div>
 
-          <div className="relative inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-2xs transition-colors focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/30 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-100 dark:focus-within:border-sky-400">
-            <span className="tabular-nums">{formattedDateInputLabel}</span>
-            <Calendar className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
-            <input
-              type="date"
-              autoComplete="off"
-              aria-label={t.dashboard.selectDateLabel}
-              value={selectedDate}
-              onChange={e => handleDateChange(e.target.value)}
-              className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-            />
-          </div>
+          <DatePicker
+            value={selectedDate}
+            onChange={handleDateChange}
+            ariaLabel={t.dashboard.selectDateLabel}
+            workingDays={workingDays}
+          />
 
           {showLockToggle && (
             <Button

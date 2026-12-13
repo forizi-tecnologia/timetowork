@@ -46,6 +46,12 @@ export interface TranslationSchema {
     or: string;
     dismissNotification: string;
     closeModal: string;
+    today: string;
+    previousMonth: string;
+    nextMonth: string;
+    previousYear: string;
+    nextYear: string;
+    selectMonthYear: string;
   };
   nav: {
     primaryLabel: string;

@@ -37,6 +37,12 @@ export const enUS: TranslationSchema = {
     or: 'or',
     dismissNotification: 'Dismiss notification',
     closeModal: 'Close modal',
+    today: 'Today',
+    previousMonth: 'Previous month',
+    nextMonth: 'Next month',
+    previousYear: 'Previous year',
+    nextYear: 'Next year',
+    selectMonthYear: 'Select month and year',
   },
   nav: {
     primaryLabel: 'Primary navigation',

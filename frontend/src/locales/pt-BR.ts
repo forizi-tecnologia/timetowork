@@ -37,6 +37,12 @@ export const ptBR: TranslationSchema = {
     or: 'ou',
     dismissNotification: 'Fechar notificação',
     closeModal: 'Fechar janela',
+    today: 'Hoje',
+    previousMonth: 'Mês anterior',
+    nextMonth: 'Próximo mês',
+    previousYear: 'Ano anterior',
+    nextYear: 'Próximo ano',
+    selectMonthYear: 'Selecionar mês e ano',
   },
   nav: {
     primaryLabel: 'Navegação principal',
