@@ -8,7 +8,11 @@ import { PreferencesProvider } from '@/contexts/PreferencesContext';
 import { scheduleService } from '@/services/scheduleService';
 import { sessionService } from '@/services/sessionService';
 import type { WorkBalanceDto, WorkScheduleDto, WorkSessionDto } from '@/types/work';
-import { getTodayWorkDate, localHHMMToIso } from '@/utils/timeTracking';
+import {
+  formatWorkDateDDMMYYYY,
+  getTodayWorkDate,
+  localHHMMToIso,
+} from '@/utils/timeTracking';
 import { DashboardPage } from '../DashboardPage';
 
 vi.mock('@/services/sessionService', () => ({
@@ -131,12 +135,16 @@ describe('DashboardPage', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it('should render daily summary and monthly totals in the summary card without header chips', async () => {
+  it('should render daily summary, live lunch status, and monthly totals in the redesigned cards', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(localHHMMToIso(TODAY, '12:25')));
+
     vi.mocked(sessionService.getBalance).mockResolvedValue(
-      makeBalance({ completedDays: 3, extraMinutes: 45, owedMinutes: 0 }),
+      makeBalance({ completedDays: 3, totalWorkedMinutes: 1440, extraMinutes: 45, owedMinutes: 0 }),
     );
     vi.mocked(sessionService.getByDate).mockResolvedValue(
       makeSession({
@@ -151,26 +159,32 @@ describe('DashboardPage', () => {
       expect(screen.getByText('+45m')).toBeInTheDocument();
     });
     expect(screen.getByText('Day Summary')).toBeInTheDocument();
+    expect(screen.getByText('Live Timer & Quick Punch')).toBeInTheDocument();
+    expect(screen.getByText('Day Timeline')).toBeInTheDocument();
+    expect(screen.getByText(formatWorkDateDDMMYYYY(TODAY))).toBeInTheDocument();
+    expect(screen.getByText('Snack break')).toBeInTheDocument();
+    expect(screen.getByText('25m')).toBeInTheDocument();
     expect(screen.getByText('3 days')).toBeInTheDocument();
+    expect(screen.queryByText('Total Worked')).not.toBeInTheDocument();
     expect(screen.getByText('Morning')).toBeInTheDocument();
-    expect(screen.getAllByText('3h 30m')).toHaveLength(2);
+    expect(screen.getAllByText('3h 30m')).toHaveLength(3);
     expect(screen.getByText('Afternoon')).toBeInTheDocument();
     expect(screen.getByText('Time off')).toBeInTheDocument();
-    expect(screen.getByText('Worked')).toBeInTheDocument();
+    expect(screen.getAllByText('Worked')).toHaveLength(2);
     expect(screen.getAllByText('0m')).toHaveLength(6);
     expect(screen.getAllByText('--:--').length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText('--')).not.toBeInTheDocument();
     expect(screen.queryByText('17:30')).not.toBeInTheDocument();
   });
 
-  it('should display 0m for all empty day summary metrics while keeping --:-- on main cards', async () => {
+  it('should display 0m for all empty summary metrics and timer while keeping --:-- on timeline and finish pill', async () => {
     renderDashboard();
 
     await waitFor(() => {
       expect(screen.getByText('Day Summary')).toBeInTheDocument();
     });
 
-    expect(screen.getAllByText('0m')).toHaveLength(9);
+    expect(screen.getAllByText('0m')).toHaveLength(11);
     expect(screen.getAllByText('--:--')).toHaveLength(5);
     expect(screen.queryByText('--')).not.toBeInTheDocument();
   });
@@ -386,11 +400,71 @@ describe('DashboardPage', () => {
       expect(screen.getByText('Resumo do Dia')).toBeInTheDocument();
     });
     expect(screen.getByRole('heading', { name: 'Registro de Ponto' })).toBeInTheDocument();
+    expect(screen.getByText('Contador ao Vivo e Registro Rápido')).toBeInTheDocument();
+    expect(screen.getByText('Linha do Tempo do Dia')).toBeInTheDocument();
     expect(screen.getByText('Manhã')).toBeInTheDocument();
     expect(screen.getByText('Tarde')).toBeInTheDocument();
-    expect(screen.getByText('Trabalhado')).toBeInTheDocument();
+    expect(screen.getByText('Lanche')).toBeInTheDocument();
+    expect(screen.getAllByText('Trabalhado')).toHaveLength(2);
     expect(screen.getByText('3 dias')).toBeInTheDocument();
     expect(screen.getByText('Nenhuma ausência registrada')).toBeInTheDocument();
+  });
+
+  it('should support quick punch for next pending step and open manual modal for next pending step', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+      }),
+    );
+    vi.mocked(sessionService.upsertByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+        lunchTime: localHHMMToIso(TODAY, '12:00'),
+      }),
+    );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Record Lunch' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Enter Lunch time manually' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Set Lunch time')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('button', { name: 'Record Lunch' }));
+    await waitFor(() => {
+      expect(sessionService.upsertByDate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('should display non-working day overtime notice on weekend and hide it on scheduled working days', async () => {
+    vi.mocked(sessionService.getByDate).mockResolvedValue(makeSession({ id: null }));
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(sessionService.getByDate).toHaveBeenCalledWith(TODAY);
+    });
+
+    const dateInput = screen.getByLabelText('Select work date');
+
+    fireEvent.change(dateInput, { target: { value: '2026-12-12' } });
+    await waitFor(() => {
+      expect(
+        screen.getByText('Non-working day · hours count as overtime'),
+      ).toBeInTheDocument();
+    });
+
+    fireEvent.change(dateInput, { target: { value: '2026-12-11' } });
+    await waitFor(() => {
+      expect(
+        screen.queryByText('Non-working day · hours count as overtime'),
+      ).not.toBeInTheDocument();
+    });
   });
 
   it('should save HH:00 when typing only the hour and pressing Enter in the manual entry modal', async () => {

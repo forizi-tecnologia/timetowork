@@ -1,10 +1,36 @@
 import type { TimeFormat } from '@/hooks/usePreferences';
 import { interpolate, type TranslationSchema } from '@/locales';
 import { enUS } from '@/locales/en-US';
+import type { SupportedLocale } from '@/types/auth';
 
 export type WorkEventKey = 'start' | 'lunch' | 'return' | 'end';
+export type WorkdayPhase =
+  | 'not_started'
+  | 'working_morning'
+  | 'on_lunch'
+  | 'working_afternoon'
+  | 'on_time_off'
+  | 'completed';
 export type TimeTrackingValidationMessages = TranslationSchema['dashboard']['validation'];
 export type WorkStepLabels = TranslationSchema['dashboard']['steps'];
+
+export interface LiveWorkProgress {
+  phase: WorkdayPhase;
+  nextStep: WorkEventKey | null;
+  workedMinutes: number;
+  morningElapsedMinutes: number | null;
+  lunchElapsedMinutes: number | null;
+  afternoonElapsedMinutes: number | null;
+  progressPercent: number;
+}
+
+export interface LiveWorkProgressOptions {
+  nowHHMM: string;
+  today: boolean;
+  expectedDailyMinutes?: number;
+  activeTimeOffStart?: string | null;
+  summary?: DailySummary;
+}
 
 export interface WorkDayEvents {
   start: string | null;
@@ -36,6 +62,7 @@ export interface DailySummary {
   workedMinutes: number | null;
   extraMinutes: number;
   owedMinutes: number;
+  nonWorkingDay: boolean;
 }
 
 export interface DailySummaryOptions {
@@ -349,12 +376,13 @@ export function calculateDailySummary(
   } else if (morningMinutes !== null)
     workedMinutes = morningMinutes;
 
+  const isoDay = getIsoWeekdayFromWorkDate(workDate);
+  const scheduledWorkingDay = workingDays.includes(isoDay);
   let extraMinutes = 0;
   let owedMinutes = 0;
 
   if (startMin !== -1 && endMin !== -1 && workedMinutes !== null) {
-    const isoDay = getIsoWeekdayFromWorkDate(workDate);
-    const expectedForDay = workingDays.includes(isoDay) ? expectedDailyMinutes : 0;
+    const expectedForDay = scheduledWorkingDay ? expectedDailyMinutes : 0;
     const diff = workedMinutes - expectedForDay;
 
     if (diff > minOvertimeMinutes) extraMinutes = diff;
@@ -369,5 +397,159 @@ export function calculateDailySummary(
     workedMinutes,
     extraMinutes,
     owedMinutes,
+    nonWorkingDay: !scheduledWorkingDay,
+  };
+}
+
+export function getNextPendingEvent(events: WorkDayEvents): WorkEventKey | null {
+  if (events.end !== null) return null;
+
+  return WORK_EVENT_ORDER.find(key => events[key] === null) ?? null;
+}
+
+export function formatWorkDateDDMMYYYY(workDate: string): string {
+  const parts = workDate.split('-');
+
+  if (parts.length !== 3) return workDate;
+
+  const [year, month, day] = parts;
+
+  if (!year || !month || !day) return workDate;
+
+  return `${day}/${month}/${year}`;
+}
+
+export function formatLongWorkDate(workDate: string, locale: SupportedLocale): string {
+  const [year, month, day] = workDate.split('-').map(Number);
+
+  if (!year || !month || !day) return workDate;
+
+  const formatted = new Intl.DateTimeFormat(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+
+  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+}
+
+export function calculateLiveWorkProgress(
+  events: WorkDayEvents,
+  timeOffs: LocalTimeOffEntry[],
+  workDate: string,
+  options: LiveWorkProgressOptions,
+): LiveWorkProgress {
+  const expectedDailyMinutes = options.expectedDailyMinutes ?? DEFAULT_EXPECTED_DAILY_MINUTES;
+  const targetMinutes = expectedDailyMinutes > 0 ? expectedDailyMinutes : DEFAULT_EXPECTED_DAILY_MINUTES;
+  const summary =
+    options.summary ??
+    calculateDailySummary(events, timeOffs, workDate, { expectedDailyMinutes });
+  const nextStep = getNextPendingEvent(events);
+
+  if (events.end !== null) {
+    const workedMinutes = summary.workedMinutes ?? 0;
+    return {
+      phase: 'completed',
+      nextStep,
+      workedMinutes,
+      morningElapsedMinutes: summary.morningMinutes,
+      lunchElapsedMinutes: summary.lunchMinutes,
+      afternoonElapsedMinutes: summary.afternoonMinutes,
+      progressPercent: Math.min(100, Math.max(0, Math.round((workedMinutes / targetMinutes) * 100))),
+    };
+  }
+
+  if (events.start === null)
+    return {
+      phase: 'not_started',
+      nextStep,
+      workedMinutes: 0,
+      morningElapsedMinutes: null,
+      lunchElapsedMinutes: null,
+      afternoonElapsedMinutes: null,
+      progressPercent: 0,
+    };
+
+  if (!options.today) {
+    let historicalPhase: WorkdayPhase = 'working_morning';
+
+    if (events.return !== null) historicalPhase = 'working_afternoon';
+    else if (events.lunch !== null) historicalPhase = 'on_lunch';
+
+    const workedMinutes = summary.workedMinutes ?? 0;
+    return {
+      phase: historicalPhase,
+      nextStep,
+      workedMinutes,
+      morningElapsedMinutes: summary.morningMinutes,
+      lunchElapsedMinutes: summary.lunchMinutes,
+      afternoonElapsedMinutes: summary.afternoonMinutes,
+      progressPercent: Math.min(100, Math.max(0, Math.round((workedMinutes / targetMinutes) * 100))),
+    };
+  }
+
+  const startMin = toMinutes(events.start);
+  const lunchMin = events.lunch ? toMinutes(events.lunch) : -1;
+  const returnMin = events.return ? toMinutes(events.return) : -1;
+  const nowMin = toMinutes(options.nowHHMM);
+  const activeTimeOffMin = options.activeTimeOffStart ? toMinutes(options.activeTimeOffStart) : -1;
+  const effectiveNowMin =
+    activeTimeOffMin !== -1 && nowMin !== -1
+      ? Math.min(nowMin, activeTimeOffMin)
+      : nowMin;
+
+  let afternoonTimeOff = 0;
+  let totalTimeOff = 0;
+
+  for (const entry of timeOffs) {
+    const entryStart = toMinutes(entry.start);
+    const entryEnd = toMinutes(entry.end);
+
+    if (entryStart === -1 || entryEnd === -1 || entryEnd <= entryStart) continue;
+
+    const duration = entryEnd - entryStart;
+    totalTimeOff += duration;
+
+    if (returnMin !== -1 && entryStart >= returnMin) afternoonTimeOff += duration;
+  }
+
+  let phase: WorkdayPhase = 'working_morning';
+  let workedMinutes = 0;
+  let morningElapsedMinutes: number | null = summary.morningMinutes;
+  let lunchElapsedMinutes: number | null = summary.lunchMinutes;
+  let afternoonElapsedMinutes: number | null = summary.afternoonMinutes;
+
+  if (returnMin !== -1 && effectiveNowMin !== -1) {
+    phase = activeTimeOffMin !== -1 ? 'on_time_off' : 'working_afternoon';
+    afternoonElapsedMinutes = Math.max(0, effectiveNowMin - returnMin - afternoonTimeOff);
+    workedMinutes =
+      lunchMin !== -1
+        ? (summary.morningMinutes ?? 0) + afternoonElapsedMinutes
+        : Math.max(0, effectiveNowMin - startMin - totalTimeOff);
+  } else if (lunchMin !== -1 && nowMin !== -1) {
+    phase = activeTimeOffMin !== -1 ? 'on_time_off' : 'on_lunch';
+    lunchElapsedMinutes = Math.max(0, nowMin - lunchMin);
+    workedMinutes = summary.morningMinutes ?? 0;
+  } else if (startMin !== -1 && effectiveNowMin !== -1) {
+    phase = activeTimeOffMin !== -1 ? 'on_time_off' : 'working_morning';
+    morningElapsedMinutes = Math.max(0, effectiveNowMin - startMin - totalTimeOff);
+    workedMinutes = morningElapsedMinutes;
+  }
+
+  const progressPercent = Math.min(
+    100,
+    Math.max(0, Math.round((workedMinutes / targetMinutes) * 100)),
+  );
+
+  return {
+    phase,
+    nextStep,
+    workedMinutes,
+    morningElapsedMinutes,
+    lunchElapsedMinutes,
+    afternoonElapsedMinutes,
+    progressPercent,
   };
 }

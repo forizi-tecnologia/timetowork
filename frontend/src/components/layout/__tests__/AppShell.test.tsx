@@ -105,18 +105,16 @@ describe('AppShell', () => {
     vi.unstubAllGlobals();
   });
 
-  it('should render primary navigation links, toggles, logo image, first-name profile link, and sign out', () => {
+  it('should render primary navigation links, sidebar language/theme toggles, logo image, first-name profile link, and sign out', () => {
     const { container } = renderAppShell();
 
-    expect(screen.getByText('Time to Work')).toBeInTheDocument();
+    expect(screen.getAllByText('Time to Work').length).toBeGreaterThanOrEqual(1);
     expect(container.querySelector('img[src="/logo.png"]')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Time Tracking' })).toHaveAttribute('href', '/tracking');
     expect(screen.getByRole('link', { name: 'Work Schedule' })).toHaveAttribute('href', '/schedule');
     expect(screen.getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/reports');
-    expect(screen.getByRole('button', { name: /Time format/i })).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Switch language to Portuguese (Brazil)' }),
-    ).toHaveTextContent('EN-US');
+    expect(screen.getAllByRole('button', { name: 'Language' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Switch to light theme' })).toHaveLength(2);
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.queryByText('Alice Silva')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open profile settings' })).toHaveAttribute(
@@ -127,7 +125,7 @@ describe('AppShell', () => {
     expect(screen.getByText('Dashboard Content')).toBeInTheDocument();
 
     const footer = screen.getByRole('contentinfo');
-    expect(footer).toHaveTextContent(`By Forizi · v${APP_VERSION}`);
+    expect(footer).toHaveTextContent(`By Forizi v${APP_VERSION}`);
     const companyLink = within(footer).getByRole('link', { name: 'Forizi' });
     expect(companyLink).toHaveAttribute('href', 'https://forizi.com.br');
     expect(companyLink).toHaveAttribute('target', '_blank');
@@ -147,13 +145,12 @@ describe('AppShell', () => {
     expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(2);
   });
 
-  it('should toggle language between EN-US and PT-BR', async () => {
+  it('should switch language between EN-US and PT-BR from the circular flag menu', async () => {
     const user = userEvent.setup();
     renderAppShell();
 
-    await user.click(
-      screen.getByRole('button', { name: 'Switch language to Portuguese (Brazil)' }),
-    );
+    await user.click(screen.getAllByRole('button', { name: 'Language' })[0]);
+    await user.click(screen.getByRole('menuitemradio', { name: 'Português (BR)' }));
 
     expect(screen.getByRole('link', { name: 'Registro de Ponto' })).toHaveAttribute(
       'href',

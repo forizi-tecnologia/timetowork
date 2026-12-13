@@ -3,9 +3,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-obsidian-950: #0b0f19;
-  --color-obsidian-900: #111827;
-  --color-obsidian-800: #1f2937;
+  --color-obsidian-950: #090e1a;
+  --color-obsidian-900: #101726;
+  --color-obsidian-800: #1b2538;
 }
 
 @layer base {

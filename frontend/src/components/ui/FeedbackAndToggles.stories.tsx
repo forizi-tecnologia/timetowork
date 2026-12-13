@@ -89,11 +89,20 @@ export const LoadingControls: Story = {
 
 export const LanguageToggleControl: Story = {
   render: () => (
-    <div className="flex items-center gap-3">
-      <LanguageToggle />
-      <span className="text-xs text-slate-500 dark:text-slate-400">
-        Click to switch between PT-BR and EN-US across all components.
-      </span>
+    <div className="flex min-h-[140px] items-start gap-6">
+      <div className="flex items-center gap-3">
+        <LanguageToggle />
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          Pill toggle (public/auth headers)
+        </span>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <LanguageToggle variant="flag-menu" />
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          Circular flag menu (sidebar)
+        </span>
+      </div>
     </div>
   ),
 };

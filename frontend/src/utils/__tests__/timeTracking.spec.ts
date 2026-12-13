@@ -3,9 +3,13 @@ import { ptBR } from '@/locales/pt-BR';
 import {
   calculateDailySummary,
   calculateExpectedFinish,
+  calculateLiveWorkProgress,
   clearWorkEventAndFollowing,
   formatDisplayTime,
+  formatLongWorkDate,
+  formatWorkDateDDMMYYYY,
   getEventsToClear,
+  getNextPendingEvent,
   validateTimeOffEntry,
   validateWorkEvents,
   type WorkDayEvents,
@@ -197,6 +201,7 @@ describe('timeTracking utils', () => {
         workedMinutes: 470,
         extraMinutes: 0,
         owedMinutes: 0,
+        nonWorkingDay: false,
       });
 
       const overtimeSummary = calculateDailySummary(
@@ -209,6 +214,120 @@ describe('timeTracking utils', () => {
       expect(overtimeSummary.workedMinutes).toBe(495);
       expect(overtimeSummary.extraMinutes).toBe(15);
       expect(overtimeSummary.owedMinutes).toBe(0);
+      expect(overtimeSummary.nonWorkingDay).toBe(false);
+
+      const weekendSummary = calculateDailySummary(
+        { start: '07:30', lunch: '13:00', return: '14:00', end: '18:00' },
+        [],
+        '2026-12-12',
+        { expectedDailyMinutes: 480, workingDays: [1, 2, 3, 4, 5] },
+      );
+
+      expect(weekendSummary.workedMinutes).toBe(570);
+      expect(weekendSummary.extraMinutes).toBe(570);
+      expect(weekendSummary.nonWorkingDay).toBe(true);
+    });
+  });
+
+  describe('getNextPendingEvent', () => {
+    it('should return the next missing step in sequence and null when End is recorded', () => {
+      expect(getNextPendingEvent({ start: null, lunch: null, return: null, end: null })).toBe('start');
+      expect(getNextPendingEvent({ start: '08:00', lunch: null, return: null, end: null })).toBe('lunch');
+      expect(getNextPendingEvent({ start: '08:00', lunch: '12:00', return: null, end: null })).toBe('return');
+      expect(getNextPendingEvent({ start: '08:00', lunch: '12:00', return: '13:00', end: null })).toBe('end');
+      expect(getNextPendingEvent({ start: '08:00', lunch: '12:00', return: '13:00', end: '17:00' })).toBeNull();
+    });
+  });
+
+  describe('formatLongWorkDate', () => {
+    it('should format work date in pt-BR and en-US with capitalized weekday', () => {
+      expect(formatLongWorkDate('2026-12-11', 'en-US')).toMatch(/^Friday, December 11, 2026$/);
+      expect(formatLongWorkDate('2026-12-11', 'pt-BR')).toMatch(/^Sexta-feira, 11 de dezembro de 2026$/i);
+    });
+  });
+
+  describe('formatWorkDateDDMMYYYY', () => {
+    it('should format YYYY-MM-DD workDate as DD/MM/YYYY', () => {
+      expect(formatWorkDateDDMMYYYY('2026-12-11')).toBe('11/12/2026');
+      expect(formatWorkDateDDMMYYYY('2026-01-05')).toBe('05/01/2026');
+    });
+  });
+
+  describe('calculateLiveWorkProgress', () => {
+    it('should track morning progress live and pause when time off is active', () => {
+      const events: WorkDayEvents = { start: '08:00', lunch: null, return: null, end: null };
+
+      const working = calculateLiveWorkProgress(events, [], '2026-12-11', {
+        nowHHMM: '10:30',
+        today: true,
+        expectedDailyMinutes: 480,
+      });
+
+      expect(working.phase).toBe('working_morning');
+      expect(working.nextStep).toBe('lunch');
+      expect(working.workedMinutes).toBe(150);
+      expect(working.morningElapsedMinutes).toBe(150);
+      expect(working.progressPercent).toBe(31);
+
+      const paused = calculateLiveWorkProgress(events, [], '2026-12-11', {
+        nowHHMM: '10:30',
+        today: true,
+        expectedDailyMinutes: 480,
+        activeTimeOffStart: '10:00',
+      });
+
+      expect(paused.phase).toBe('on_time_off');
+      expect(paused.workedMinutes).toBe(120);
+    });
+
+    it('should freeze worked minutes during lunch and accumulate afternoon minus time offs', () => {
+      const onLunch = calculateLiveWorkProgress(
+        { start: '08:00', lunch: '12:00', return: null, end: null },
+        [],
+        '2026-12-11',
+        { nowHHMM: '12:40', today: true, expectedDailyMinutes: 480 },
+      );
+
+      expect(onLunch.phase).toBe('on_lunch');
+      expect(onLunch.workedMinutes).toBe(240);
+      expect(onLunch.lunchElapsedMinutes).toBe(40);
+
+      const afternoon = calculateLiveWorkProgress(
+        { start: '08:00', lunch: '12:00', return: '13:00', end: null },
+        [{ id: '1', start: '14:00', end: '14:15' }],
+        '2026-12-11',
+        { nowHHMM: '15:30', today: true, expectedDailyMinutes: 480 },
+      );
+
+      expect(afternoon.phase).toBe('working_afternoon');
+      expect(afternoon.afternoonElapsedMinutes).toBe(135);
+      expect(afternoon.workedMinutes).toBe(375);
+      expect(afternoon.progressPercent).toBe(78);
+    });
+
+    it('should return completed totals when End is recorded or static totals on past dates', () => {
+      const completed = calculateLiveWorkProgress(
+        { start: '08:00', lunch: '12:00', return: '13:00', end: '17:00' },
+        [],
+        '2026-12-11',
+        { nowHHMM: '19:00', today: true, expectedDailyMinutes: 480 },
+      );
+
+      expect(completed.phase).toBe('completed');
+      expect(completed.nextStep).toBeNull();
+      expect(completed.workedMinutes).toBe(480);
+      expect(completed.progressPercent).toBe(100);
+
+      const pastIncomplete = calculateLiveWorkProgress(
+        { start: '08:00', lunch: '12:00', return: '13:00', end: null },
+        [],
+        '2026-12-01',
+        { nowHHMM: '18:00', today: false, expectedDailyMinutes: 480 },
+      );
+
+      expect(pastIncomplete.phase).toBe('working_afternoon');
+      expect(pastIncomplete.workedMinutes).toBe(240);
+      expect(pastIncomplete.afternoonElapsedMinutes).toBeNull();
     });
   });
 });

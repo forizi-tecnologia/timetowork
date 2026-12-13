@@ -306,6 +306,28 @@ export interface TranslationSchema {
     loadingMessage: string;
     loadErrorTitle: string;
     loadErrorFallback: string;
+    timer: {
+      title: string;
+      workedLabel: string;
+      targetLabel: string;
+      completedBadge: string;
+      lockedBadge: string;
+      punchAction: {
+        start: string;
+        lunch: string;
+        return: string;
+        end: string;
+      };
+      manualButton: string;
+      manualAriaLabel: string;
+    };
+    timeline: {
+      title: string;
+      subtitle: string;
+      statusRecorded: string;
+      statusNext: string;
+      statusPending: string;
+    };
     steps: {
       start: string;
       lunch: string;
@@ -378,10 +400,14 @@ export interface TranslationSchema {
       morning: string;
       lunch: string;
       afternoon: string;
+      snackBreak: string;
       timeOff: string;
       worked: string;
       extra: string;
       owed: string;
+      inProgress: string;
+      nonWorkingDayBadge: string;
+      monthlyTitle: string;
       oneDay: string;
       manyDays: string;
     };

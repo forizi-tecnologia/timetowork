@@ -1,9 +1,11 @@
-import { Clock, Coffee, Lock, LogOut, Play, Unlock } from 'lucide-react';
+import { Calendar, Clock, Coffee, Lock, LogOut, Play, Unlock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, ConfirmDialog, Input, Modal, TimeInput } from '@/components/ui';
 import { DailySummaryCard } from '@/components/work/DailySummaryCard';
+import { LiveTimerCard } from '@/components/work/LiveTimerCard';
+import { MonthlySummaryCard } from '@/components/work/MonthlySummaryCard';
 import { TimeOffBar } from '@/components/work/TimeOffBar';
-import { WorkdayCard } from '@/components/work/WorkdayCard';
+import { WorkTimelineCard, type TimelineStepMeta } from '@/components/work/WorkTimelineCard';
 import { useI18n } from '@/hooks/useI18n';
 import { useLoading } from '@/hooks/useLoading';
 import { useNotification } from '@/hooks/useNotification';
@@ -20,8 +22,11 @@ import {
   TIME_OFF_REASON_MAX_LENGTH,
   calculateDailySummary,
   calculateExpectedFinish,
+  calculateLiveWorkProgress,
   formatDisplayTime,
   formatDuration,
+  formatLongWorkDate,
+  formatWorkDateDDMMYYYY,
   getCurrentTimeHHMM,
   getEventsToClear,
   getTodayWorkDate,
@@ -35,17 +40,14 @@ import {
   type WorkEventKey,
 } from '@/utils/timeTracking';
 
-interface TrackingStepMeta {
-  key: WorkEventKey;
-  icon: typeof Play;
-}
-
-const TRACKING_STEP_META: TrackingStepMeta[] = [
+const TRACKING_STEP_META: TimelineStepMeta[] = [
   { key: 'start', icon: Play },
   { key: 'lunch', icon: Coffee },
   { key: 'return', icon: Clock },
   { key: 'end', icon: LogOut },
 ];
+
+const LIVE_TICK_INTERVAL_MS = 30_000;
 
 const STEP_PAYLOAD_FIELD: Record<WorkEventKey, 'startTime' | 'lunchTime' | 'returnTime' | 'endTime'> = {
   start: 'startTime',
@@ -111,9 +113,10 @@ export function DashboardPage() {
   const notification = useNotification();
   const { showLoading, hideLoading } = useLoading();
   const { timeFormat } = usePreferences();
-  const { t, translateApiError } = useI18n();
+  const { locale, t, translateApiError } = useI18n();
   const i18nRef = useRef({ t, translateApiError });
   const todayDate = useMemo(() => getTodayWorkDate(), []);
+  const [nowHHMM, setNowHHMM] = useState(() => getCurrentTimeHHMM());
 
   useEffect(() => {
     i18nRef.current = { t, translateApiError };
@@ -154,6 +157,20 @@ export function DashboardPage() {
   const workingDays = schedule?.workingDays ?? DEFAULT_WORKING_DAYS;
   const minOvertimeMinutes = schedule?.minOvertimeMinutes ?? DEFAULT_TOLERANCE_MINUTES;
   const minOwedMinutes = schedule?.minOwedMinutes ?? DEFAULT_TOLERANCE_MINUTES;
+
+  useEffect(() => {
+    if (!viewingToday || events.end !== null) return;
+
+    setNowHHMM(getCurrentTimeHHMM());
+
+    const timerId = window.setInterval(() => {
+      setNowHHMM(getCurrentTimeHHMM());
+    }, LIVE_TICK_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [viewingToday, events.end]);
 
   const applySessionDto = useCallback((dto: WorkSessionDto) => {
     setEvents(mapDtoToEvents(dto));
@@ -231,6 +248,27 @@ export function DashboardPage() {
         minOwedMinutes,
       }),
     [events, timeOffs, selectedDate, expectedDailyMinutes, workingDays, minOvertimeMinutes, minOwedMinutes],
+  );
+
+  const liveProgress = useMemo(
+    () =>
+      calculateLiveWorkProgress(events, timeOffs, selectedDate, {
+        nowHHMM,
+        today: viewingToday,
+        expectedDailyMinutes,
+        activeTimeOffStart,
+        summary: dailySummary,
+      }),
+    [
+      events,
+      timeOffs,
+      selectedDate,
+      nowHHMM,
+      viewingToday,
+      expectedDailyMinutes,
+      activeTimeOffStart,
+      dailySummary,
+    ],
   );
 
   const totalTimeOffMinutes = useMemo(() => {
@@ -628,12 +666,23 @@ export function DashboardPage() {
   }
 
   const pageHeading = viewingToday ? t.dashboard.headingToday : t.dashboard.headingHistory;
+  const formattedWorkDate = useMemo(
+    () => formatLongWorkDate(selectedDate, locale),
+    [selectedDate, locale],
+  );
   const showLockToggle = !viewingToday;
   const lockButtonVariant = locked ? 'secondary' : 'primary';
   const lockButtonAriaLabel = locked ? t.dashboard.unlockAriaLabel : t.dashboard.lockAriaLabel;
   const lockButtonLabel = locked ? t.dashboard.unlockLabel : t.dashboard.lockLabel;
   const LockIcon = locked ? Lock : Unlock;
   const expectedFinishLabel = formatDisplayTime(expectedFinish, timeFormat);
+  const formattedDateInputLabel = formatWorkDateDDMMYYYY(selectedDate);
+  const expectedFinishSpotlightClass = expectedFinish
+    ? 'border-sky-300 bg-sky-50/90 shadow-sm dark:border-sky-500/55 dark:bg-sky-500/12 dark:shadow-[0_0_24px_-6px_rgba(14,165,233,0.45)]'
+    : 'border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-obsidian-900';
+  const expectedFinishValueClass = expectedFinish
+    ? 'text-sky-600 dark:text-sky-300'
+    : 'text-slate-400 dark:text-slate-500';
 
   const editingStepLabel = editingStep ? t.dashboard.steps[editingStep] : '';
   const modalTitle = editingStep
@@ -649,21 +698,28 @@ export function DashboardPage() {
     editTimeOffDurationMinutes !== null ? formatDuration(editTimeOffDurationMinutes) : '--';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            {pageHeading}
-          </h1>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              {pageHeading}
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{formattedWorkDate}</p>
+          </div>
 
-          <input
-            type="date"
-            autoComplete="off"
-            aria-label={t.dashboard.selectDateLabel}
-            value={selectedDate}
-            onChange={e => handleDateChange(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-2xs transition-colors focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-100 dark:focus:border-sky-400"
-          />
+          <div className="relative inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-2xs transition-colors focus-within:border-sky-500 focus-within:ring-2 focus-within:ring-sky-500/30 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-100 dark:focus-within:border-sky-400">
+            <span className="tabular-nums">{formattedDateInputLabel}</span>
+            <Calendar className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+            <input
+              type="date"
+              autoComplete="off"
+              aria-label={t.dashboard.selectDateLabel}
+              value={selectedDate}
+              onChange={e => handleDateChange(e.target.value)}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+            />
+          </div>
 
           {showLockToggle && (
             <Button
@@ -679,66 +735,82 @@ export function DashboardPage() {
           )}
         </div>
 
-        <div className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm shadow-2xs sm:self-auto dark:border-slate-800 dark:bg-obsidian-900">
-          <span className="text-slate-500 dark:text-slate-400">
-            {t.dashboard.expectedFinishLabel}
+        <div
+          className={`flex items-center gap-3 self-start rounded-2xl border px-4 py-2 sm:self-auto ${expectedFinishSpotlightClass}`}
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300">
+            <Clock className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span className="font-semibold tabular-nums text-slate-900 dark:text-sky-400">
-            {expectedFinishLabel}
-          </span>
+          <div className="flex flex-col">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t.dashboard.expectedFinishLabel}
+            </span>
+            <span className={`text-2xl font-extrabold leading-tight tabular-nums ${expectedFinishValueClass}`}>
+              {expectedFinishLabel}
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {TRACKING_STEP_META.map(step => (
-          <WorkdayCard
-            key={step.key}
-            label={t.dashboard.steps[step.key]}
-            icon={step.icon}
-            recordedValue={events[step.key]}
-            timeFormat={timeFormat}
-            disabled={submitting || locked}
-            onRecordNow={() => void handleRecordStepNow(step.key)}
-            onEdit={() => handleOpenStepModal(step.key)}
-            onClear={() => handleRequestClearStep(step.key)}
-          />
-        ))}
+      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <LiveTimerCard
+          workedMinutes={liveProgress.workedMinutes}
+          expectedDailyMinutes={expectedDailyMinutes}
+          progressPercent={liveProgress.progressPercent}
+          phase={liveProgress.phase}
+          nextStep={liveProgress.nextStep}
+          locked={locked}
+          submitting={submitting}
+          onQuickPunch={step => void handleRecordStepNow(step)}
+          onOpenManual={handleOpenStepModal}
+        />
+
+        <WorkTimelineCard
+          steps={TRACKING_STEP_META}
+          events={events}
+          nextStep={liveProgress.nextStep}
+          timeFormat={timeFormat}
+          disabled={submitting || locked}
+          onRecordNow={step => void handleRecordStepNow(step)}
+          onEdit={handleOpenStepModal}
+          onClear={handleRequestClearStep}
+        />
       </div>
 
-      <TimeOffBar
-        entries={timeOffs}
-        summary={timeOffSummary}
-        activeTimer={activeTimeOffStart !== null}
-        expanded={timeOffExpanded}
-        locked={locked}
-        submitting={submitting}
-        timeFormat={timeFormat}
-        startInput={timeOffStartInput}
-        endInput={timeOffEndInput}
-        reasonInput={timeOffReasonInput}
-        draftDurationMinutes={draftTimeOffMinutes}
-        errorMessage={timeOffError}
-        onToggleTimer={() => void handleToggleTimeOffTimer()}
-        onToggleExpand={() => setTimeOffExpanded(prev => !prev)}
-        onStartInputChange={next => {
-          setTimeOffStartInput(next);
-          setTimeOffError('');
-        }}
-        onEndInputChange={next => {
-          setTimeOffEndInput(next);
-          setTimeOffError('');
-        }}
-        onReasonInputChange={setTimeOffReasonInput}
-        onSubmitManual={e => void handleAddManualTimeOff(e)}
-        onEditEntry={handleOpenEditTimeOff}
-        onRemoveEntry={id => void handleRemoveTimeOff(id)}
-      />
+      <DailySummaryCard daily={dailySummary} liveProgress={liveProgress} />
 
-      <DailySummaryCard
-        daily={dailySummary}
-        selectedDate={selectedDate}
-        balance={balance}
-      />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <TimeOffBar
+          entries={timeOffs}
+          summary={timeOffSummary}
+          activeTimer={activeTimeOffStart !== null}
+          expanded={timeOffExpanded}
+          locked={locked}
+          submitting={submitting}
+          timeFormat={timeFormat}
+          startInput={timeOffStartInput}
+          endInput={timeOffEndInput}
+          reasonInput={timeOffReasonInput}
+          draftDurationMinutes={draftTimeOffMinutes}
+          errorMessage={timeOffError}
+          onToggleTimer={() => void handleToggleTimeOffTimer()}
+          onToggleExpand={() => setTimeOffExpanded(prev => !prev)}
+          onStartInputChange={next => {
+            setTimeOffStartInput(next);
+            setTimeOffError('');
+          }}
+          onEndInputChange={next => {
+            setTimeOffEndInput(next);
+            setTimeOffError('');
+          }}
+          onReasonInputChange={setTimeOffReasonInput}
+          onSubmitManual={e => void handleAddManualTimeOff(e)}
+          onEditEntry={handleOpenEditTimeOff}
+          onRemoveEntry={id => void handleRemoveTimeOff(id)}
+        />
+
+        <MonthlySummaryCard selectedDate={selectedDate} balance={balance} />
+      </div>
 
       <Modal
         open={editingStep !== null}

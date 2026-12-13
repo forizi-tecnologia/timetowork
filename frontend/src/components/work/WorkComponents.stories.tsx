@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { Coffee, Play } from 'lucide-react';
+import { Clock, Coffee, LogOut, Play } from 'lucide-react';
 import { useState } from 'react';
 import { DailySummaryCard } from './DailySummaryCard';
+import { LiveTimerCard } from './LiveTimerCard';
+import { MonthlySummaryCard } from './MonthlySummaryCard';
 import { TimeOffBar } from './TimeOffBar';
-import { WorkdayCard } from './WorkdayCard';
+import { WorkTimelineCard, type TimelineStepMeta } from './WorkTimelineCard';
 
 const meta: Meta = {
   title: 'Work/Domain Cards',
@@ -14,23 +16,32 @@ export default meta;
 
 type Story = StoryObj;
 
-export const WorkdayCards: Story = {
+const TIMELINE_STEPS: TimelineStepMeta[] = [
+  { key: 'start', icon: Play },
+  { key: 'lunch', icon: Coffee },
+  { key: 'return', icon: Clock },
+  { key: 'end', icon: LogOut },
+];
+
+export const TimerAndTimeline: Story = {
   render: () => (
-    <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
-      <WorkdayCard
-        label="Start"
-        icon={Play}
-        recordedValue="08:30"
-        timeFormat="24h"
-        disabled={false}
-        onRecordNow={() => undefined}
-        onEdit={() => undefined}
-        onClear={() => undefined}
+    <div className="grid max-w-5xl gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <LiveTimerCard
+        workedMinutes={312}
+        expectedDailyMinutes={480}
+        progressPercent={65}
+        phase="working_afternoon"
+        nextStep="end"
+        locked={false}
+        submitting={false}
+        onQuickPunch={() => undefined}
+        onOpenManual={() => undefined}
       />
-      <WorkdayCard
-        label="Lunch"
-        icon={Coffee}
-        recordedValue={null}
+
+      <WorkTimelineCard
+        steps={TIMELINE_STEPS}
+        events={{ start: '08:00', lunch: '12:00', return: '13:00', end: null }}
+        nextStep="end"
         timeFormat="24h"
         disabled={false}
         onRecordNow={() => undefined}
@@ -78,28 +89,43 @@ export const TimeOffExpanded: Story = {
   render: () => <TimeOffExpandedDemo />,
 };
 
-export const DailySummaryComplete: Story = {
+export const DailyAndMonthlySummaries: Story = {
   render: () => (
-    <DailySummaryCard
-      daily={{
-        morningMinutes: 210,
-        lunchMinutes: 60,
-        afternoonMinutes: 270,
-        timeOffMinutes: 15,
-        workedMinutes: 480,
-        extraMinutes: 0,
-        owedMinutes: 0,
-      }}
-      selectedDate="2026-12-10"
-      balance={{
-        month: '2026-12',
-        completedDays: 8,
-        totalWorkedMinutes: 3840,
-        totalExpectedMinutes: 3840,
-        netMinutes: 0,
-        extraMinutes: 0,
-        owedMinutes: 0,
-      }}
-    />
+    <div className="max-w-5xl space-y-5">
+      <DailySummaryCard
+        daily={{
+          morningMinutes: 240,
+          lunchMinutes: 60,
+          afternoonMinutes: null,
+          timeOffMinutes: 0,
+          workedMinutes: 240,
+          extraMinutes: 0,
+          owedMinutes: 0,
+          nonWorkingDay: false,
+        }}
+        liveProgress={{
+          phase: 'working_afternoon',
+          nextStep: 'end',
+          workedMinutes: 312,
+          morningElapsedMinutes: 240,
+          lunchElapsedMinutes: 60,
+          afternoonElapsedMinutes: 72,
+          progressPercent: 65,
+        }}
+      />
+
+      <MonthlySummaryCard
+        selectedDate="2026-12-10"
+        balance={{
+          month: '2026-12',
+          completedDays: 8,
+          totalWorkedMinutes: 3840,
+          totalExpectedMinutes: 3840,
+          netMinutes: 15,
+          extraMinutes: 15,
+          owedMinutes: 0,
+        }}
+      />
+    </div>
   ),
 };

@@ -152,6 +152,12 @@ export function TimeInput({
     if (!autoFocus) return;
 
     const frame = window.requestAnimationFrame(() => {
+      if (
+        document.activeElement === hourInputRef.current ||
+        document.activeElement === minuteInputRef.current
+      )
+        return;
+
       hourInputRef.current?.focus();
       hourInputRef.current?.select();
     });
