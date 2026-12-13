@@ -2,12 +2,10 @@ import { CalendarRange } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui';
 import { useI18n } from '@/hooks/useI18n';
 import { interpolate } from '@/locales';
-import type { SupportedLocale } from '@/types/auth';
 import type { WorkBalanceDto } from '@/types/work';
 import { formatDuration } from '@/utils/timeTracking';
 
 export interface MonthlySummaryCardProps {
-  selectedDate: string;
   balance: WorkBalanceDto | null;
 }
 
@@ -17,23 +15,8 @@ const MUTED_VALUE_CLASS = 'text-slate-400 dark:text-slate-500';
 const EXTRA_VALUE_CLASS = 'text-emerald-600 dark:text-emerald-400';
 const OWED_VALUE_CLASS = 'text-amber-600 dark:text-amber-400';
 
-function formatMonthLabel(workDate: string, locale: SupportedLocale): string {
-  const [year, month] = workDate.split('-').map(Number);
-
-  if (!year || !month) return workDate.slice(0, 7);
-
-  const formatted = new Intl.DateTimeFormat(locale, {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  }).format(new Date(Date.UTC(year, month - 1, 1)));
-
-  return formatted.charAt(0).toUpperCase() + formatted.slice(1);
-}
-
-export function MonthlySummaryCard({ selectedDate, balance }: MonthlySummaryCardProps) {
-  const { locale, t } = useI18n();
-  const monthLabel = formatMonthLabel(balance?.month ?? selectedDate, locale);
+export function MonthlySummaryCard({ balance }: MonthlySummaryCardProps) {
+  const { t } = useI18n();
   const monthlyExtra = balance?.extraMinutes ?? 0;
   const monthlyOwed = balance?.owedMinutes ?? 0;
   const monthlyDays = balance?.completedDays ?? 0;
@@ -55,9 +38,7 @@ export function MonthlySummaryCard({ selectedDate, balance }: MonthlySummaryCard
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
             <CalendarRange className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
-            <span className="truncate">
-              {t.dashboard.summary.monthlyTitle} · {monthLabel}
-            </span>
+            <span className="truncate">{t.dashboard.summary.monthlyTitle}</span>
           </div>
           <span className="shrink-0 rounded-full border border-slate-200/80 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:border-slate-700/80 dark:bg-obsidian-950/60 dark:text-slate-400">
             {monthlyDaysLabel}

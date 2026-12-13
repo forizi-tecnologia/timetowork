@@ -801,7 +801,7 @@ export function DashboardPage() {
           onRemoveEntry={id => void handleRemoveTimeOff(id)}
         />
 
-        <MonthlySummaryCard selectedDate={selectedDate} balance={balance} />
+        <MonthlySummaryCard balance={balance} />
       </div>
 
       <Modal

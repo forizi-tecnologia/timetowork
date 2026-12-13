@@ -1,4 +1,4 @@
-import { ScheduleType, type WorkSchedule } from '@prisma/client';
+import { ScheduleType, SnackBreakMode, type WorkSchedule } from '@prisma/client';
 import request from 'supertest';
 import { createApp } from '../app';
 import type { IWorkScheduleRepository } from '../modules/schedules/schedules.repository';
@@ -21,6 +21,8 @@ function buildSchedule(overrides: Partial<WorkSchedule> = {}): WorkSchedule {
     expectedEndTime: '17:30',
     expectedDailyMinutes: 480,
     minLunchMinutes: 60,
+    snackBreakMode: SnackBreakMode.TWO_PERIODS,
+    snackBreakMinutes: 15,
     minOvertimeMinutes: 12,
     minOwedMinutes: 12,
     createdAt: new Date('2026-12-01T00:00:00.000Z'),

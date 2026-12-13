@@ -115,7 +115,6 @@ export const DailyAndMonthlySummaries: Story = {
       />
 
       <MonthlySummaryCard
-        selectedDate="2026-12-10"
         balance={{
           month: '2026-12',
           completedDays: 8,

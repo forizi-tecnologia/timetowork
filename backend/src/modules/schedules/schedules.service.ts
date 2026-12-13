@@ -1,4 +1,4 @@
-import { ScheduleType } from '@prisma/client';
+import { ScheduleType, SnackBreakMode } from '@prisma/client';
 import { ValidationError } from '../../shared/errors/AppError';
 import { isValidHHMM } from '../../shared/utils/workTimeRules';
 import type { IWorkScheduleRepository } from './schedules.repository';
@@ -13,6 +13,8 @@ const MAX_DAILY_MINUTES = 999;
 const MAX_MIN_LUNCH_MINUTES = 999;
 const MAX_TOLERANCE_MINUTES = 100;
 const DEFAULT_TOLERANCE_MINUTES = 12;
+const DEFAULT_SNACK_BREAK_MINUTES = 15;
+const MAX_SNACK_BREAK_MINUTES = 120;
 
 function isValidIanaTimezone(tz: string): boolean {
   try {
@@ -130,6 +132,25 @@ export class WorkScheduleService {
       'Minimum lunch duration',
       'SCHEDULE_INVALID_MIN_LUNCH',
     );
+    const snackBreakMode =
+      payload.snackBreakMode === undefined ? SnackBreakMode.TWO_PERIODS : payload.snackBreakMode;
+
+    if (
+      snackBreakMode !== SnackBreakMode.TWO_PERIODS &&
+      snackBreakMode !== SnackBreakMode.SINGLE_PERIOD
+    )
+      throw new ValidationError(
+        'Snack break mode must be TWO_PERIODS or SINGLE_PERIOD.',
+        'SCHEDULE_INVALID_SNACK_MODE',
+      );
+
+    const snackBreakMinutes = parseNonNegativeMinutes(
+      payload.snackBreakMinutes,
+      DEFAULT_SNACK_BREAK_MINUTES,
+      MAX_SNACK_BREAK_MINUTES,
+      'Snack break duration',
+      'SCHEDULE_INVALID_SNACK_MINUTES',
+    );
     const minOvertimeMinutes = parseNonNegativeMinutes(
       payload.minOvertimeMinutes,
       DEFAULT_TOLERANCE_MINUTES,
@@ -200,6 +221,8 @@ export class WorkScheduleService {
       expectedEndTime,
       expectedDailyMinutes,
       minLunchMinutes,
+      snackBreakMode,
+      snackBreakMinutes,
       minOvertimeMinutes,
       minOwedMinutes,
     };

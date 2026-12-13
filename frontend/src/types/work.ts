@@ -1,4 +1,5 @@
 export type ScheduleType = 'CONTINUOUS' | 'SPLIT';
+export type SnackBreakMode = 'TWO_PERIODS' | 'SINGLE_PERIOD';
 
 export interface WorkScheduleDto {
   id: string;
@@ -13,6 +14,8 @@ export interface WorkScheduleDto {
   minLunchMinutes: number;
   minOvertimeMinutes: number;
   minOwedMinutes: number;
+  snackBreakMode: SnackBreakMode;
+  snackBreakMinutes: number;
 }
 
 export interface UpdateWorkScheduleRequest {
@@ -27,6 +30,8 @@ export interface UpdateWorkScheduleRequest {
   minLunchMinutes: number;
   minOvertimeMinutes: number;
   minOwedMinutes: number;
+  snackBreakMode: SnackBreakMode;
+  snackBreakMinutes: number;
 }
 
 export interface TimeOffEntryDto {

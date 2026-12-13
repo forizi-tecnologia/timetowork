@@ -50,6 +50,8 @@ const DEFAULT_SCHEDULE: WorkScheduleDto = {
   minLunchMinutes: 60,
   minOvertimeMinutes: 12,
   minOwedMinutes: 12,
+  snackBreakMode: 'TWO_PERIODS',
+  snackBreakMinutes: 15,
 };
 
 function makeBalance(overrides: Partial<WorkBalanceDto> = {}): WorkBalanceDto {

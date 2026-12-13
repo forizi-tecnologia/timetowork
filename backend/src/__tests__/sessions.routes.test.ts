@@ -1,4 +1,4 @@
-import { ScheduleType } from '@prisma/client';
+import { ScheduleType, SnackBreakMode } from '@prisma/client';
 import request from 'supertest';
 import { createApp } from '../app';
 import type { IWorkScheduleRepository } from '../modules/schedules/schedules.repository';
@@ -23,6 +23,8 @@ function buildScheduleRepo(): jest.Mocked<IWorkScheduleRepository> {
     expectedEndTime: '17:30',
     expectedDailyMinutes: 480,
     minLunchMinutes: 60,
+    snackBreakMode: SnackBreakMode.TWO_PERIODS,
+    snackBreakMinutes: 15,
     minOvertimeMinutes: 0,
     minOwedMinutes: 0,
     createdAt: new Date(),
@@ -152,6 +154,8 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       expectedEndTime: '17:30',
       expectedDailyMinutes: 480,
       minLunchMinutes: 60,
+      snackBreakMode: SnackBreakMode.TWO_PERIODS,
+      snackBreakMinutes: 15,
       minOvertimeMinutes: 12,
       minOwedMinutes: 12,
     });
@@ -374,6 +378,8 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       expectedEndTime: '17:30',
       expectedDailyMinutes: 1000,
       minLunchMinutes: 60,
+      snackBreakMode: SnackBreakMode.TWO_PERIODS,
+      snackBreakMinutes: 15,
       minOvertimeMinutes: 12,
       minOwedMinutes: 12,
     });
@@ -444,6 +450,8 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       expectedEndTime: '17:30',
       expectedDailyMinutes: 480,
       minLunchMinutes: 60,
+      snackBreakMode: SnackBreakMode.TWO_PERIODS,
+      snackBreakMinutes: 15,
       minOvertimeMinutes: 12,
       minOwedMinutes: 12,
       createdAt: new Date(),

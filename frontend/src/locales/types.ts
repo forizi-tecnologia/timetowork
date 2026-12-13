@@ -446,22 +446,18 @@ export interface TranslationSchema {
     loadErrorFallback: string;
     displayPreferences: {
       title: string;
-      description: string;
+      instantApplyNote: string;
       timeFormatLabel: string;
-      timeFormatHelper: string;
       timeFormat24h: string;
       timeFormat12h: string;
-      themeLabel: string;
-      themeHelper: string;
-      themeDark: string;
-      themeLight: string;
     };
     configuration: {
       title: string;
-      description: string;
       timezoneLabel: string;
-      timezoneHelper: string;
       workingDaysLabel: string;
+      workingDaysCountZero: string;
+      workingDaysCountOne: string;
+      workingDaysCountMany: string;
       weekdays: {
         sun: string;
         mon: string;
@@ -475,27 +471,55 @@ export interface TranslationSchema {
       expectedLunchStartLabel: string;
       expectedLunchEndLabel: string;
       expectedEndLabel: string;
-      expectedDailyMinutesLabel: string;
-      expectedDailyMinutesHelper: string;
       minLunchMinutesLabel: string;
       minLunchMinutesHelper: string;
       minOvertimeMinutesLabel: string;
       minOvertimeMinutesHelper: string;
       minOwedMinutesLabel: string;
       minOwedMinutesHelper: string;
+      cancelButton: string;
       saveButton: string;
+    };
+    expectedTimes: {
+      title: string;
+      computedTargetLabel: string;
+      computedTargetInvalid: string;
+      startSublabel: string;
+      lunchStartSublabel: string;
+      lunchEndSublabel: string;
+      endSublabel: string;
+    };
+    snackBreak: {
+      title: string;
+      description: string;
+      modeLabel: string;
+      modes: {
+        TWO_PERIODS: {
+          label: string;
+          hint: string;
+        };
+        SINGLE_PERIOD: {
+          label: string;
+          hint: string;
+        };
+      };
+      minutesLabel: string;
+      minutesHelper: string;
     };
     validation: {
       workingDaysRequiredTitle: string;
       workingDaysRequiredMessage: string;
-      invalidDailyMinutesTitle: string;
-      invalidDailyMinutesMessage: string;
+      invalidExpectedTimesTitle: string;
+      invalidExpectedTimesOrderMessage: string;
+      invalidExpectedDailyRangeMessage: string;
       invalidMinLunchTitle: string;
       invalidMinLunchMessage: string;
       invalidMinOvertimeTitle: string;
       invalidMinOvertimeMessage: string;
       invalidMinOwedTitle: string;
       invalidMinOwedMessage: string;
+      invalidSnackMinutesTitle: string;
+      invalidSnackMinutesMessage: string;
     };
     notifications: {
       saved: string;
@@ -782,6 +806,8 @@ export interface TranslationSchema {
     SCHEDULE_LUNCH_START_BEFORE_END: string;
     SCHEDULE_LUNCH_MIN_DURATION: string;
     SCHEDULE_LUNCH_BEFORE_WORK_END: string;
+    SCHEDULE_INVALID_SNACK_MODE: string;
+    SCHEDULE_INVALID_SNACK_MINUTES: string;
     FORBIDDEN: string;
     ADMIN_FORBIDDEN: string;
     ADMIN_USER_NOT_FOUND: string;
