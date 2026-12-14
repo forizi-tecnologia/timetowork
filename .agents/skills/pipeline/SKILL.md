@@ -42,3 +42,6 @@ Structured 5-stage workflow to finalize a feature or fix branch cleanly.
 ## Stage 5 — Open Pull Request
 
 - Push feature branch and open PR targeting `main` with Summary, Changes, Testing, and Notes sections.
+- Environment notes:
+  - PostgreSQL runs in the local Docker container (`timetowork-db` on `localhost:5432`) even when `pg_isready` is absent on the host — check `docker ps` / `prisma migrate status` before assuming `prisma migrate dev` is unavailable.
+  - When multiple `gh` accounts are authenticated, use `GH_TOKEN="$(gh auth token --user forizi-tecnologia)"` for PR commands on `forizi-tecnologia/timetowork`. If `gh pr edit` fails due to GitHub Projects (classic) GraphQL deprecation, update PR fields via `gh api -X PATCH repos/forizi-tecnologia/timetowork/pulls/<number>`.
