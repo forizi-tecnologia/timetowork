@@ -87,6 +87,10 @@ export interface TranslationSchema {
         title: string;
         description: string;
         workdayLabel: string;
+        timerTitle: string;
+        targetLabel: string;
+        quickPunchLabel: string;
+        autoEndBadge: string;
         expectedFinishLabel: string;
         expectedFinishValue: string;
         startLabel: string;
@@ -98,6 +102,8 @@ export interface TranslationSchema {
       summary: {
         title: string;
         description: string;
+        snackTitle: string;
+        snackBadge: string;
         timeOffTitle: string;
         timeOffBadge: string;
         timeOffReason: string;
@@ -105,20 +111,26 @@ export interface TranslationSchema {
         morningLabel: string;
         lunchLabel: string;
         afternoonLabel: string;
+        snackLabel: string;
         timeOffLabel: string;
         workedLabel: string;
         extraLabel: string;
         owedLabel: string;
         monthlyBalanceTitle: string;
         monthlyDays: string;
+        monthlyExtraValue: string;
       };
       schedule: {
         title: string;
         description: string;
+        expectedShiftLabel: string;
+        expectedShiftValue: string;
         workdayLabel: string;
         workdayValue: string;
         minLunchLabel: string;
         minLunchValue: string;
+        snackRuleLabel: string;
+        snackRuleValue: string;
         toleranceLabel: string;
         toleranceValue: string;
         workingDaysLabel: string;
