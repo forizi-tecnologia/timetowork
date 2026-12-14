@@ -123,7 +123,6 @@ model SnackBreakEntry {
   timeOffEntry  TimeOffEntry?
 
   @@unique([workSessionId, period])
-  @@index([workSessionId])
   @@index([userId])
 }
 
