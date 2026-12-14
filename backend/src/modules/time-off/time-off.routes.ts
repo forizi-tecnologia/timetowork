@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { ITransactionManager } from '../../shared/database/transaction';
 import { AuditLogRepository, type IAuditLogRepository } from '../audit/audit.repository';
 import { WorkSessionRepository, type IWorkSessionRepository } from '../sessions/sessions.repository';
 import { TimeOffController } from './time-off.controller';
@@ -9,6 +10,7 @@ export function createSessionTimeOffRouter(
   timeOffRepository?: ITimeOffRepository,
   sessionRepository?: IWorkSessionRepository,
   auditLogRepository?: IAuditLogRepository,
+  transactionManager?: ITransactionManager,
 ): Router {
   const router = Router({ mergeParams: true });
   const resolvedTimeOffRepo = timeOffRepository ?? new TimeOffRepository();
@@ -18,6 +20,7 @@ export function createSessionTimeOffRouter(
     resolvedTimeOffRepo,
     resolvedSessionRepo,
     resolvedAuditLogRepo,
+    transactionManager,
   );
   const controller = new TimeOffController(service);
 
@@ -30,6 +33,7 @@ export function createTimeOffRouter(
   timeOffRepository?: ITimeOffRepository,
   sessionRepository?: IWorkSessionRepository,
   auditLogRepository?: IAuditLogRepository,
+  transactionManager?: ITransactionManager,
 ): Router {
   const router = Router();
   const resolvedTimeOffRepo = timeOffRepository ?? new TimeOffRepository();
@@ -39,6 +43,7 @@ export function createTimeOffRouter(
     resolvedTimeOffRepo,
     resolvedSessionRepo,
     resolvedAuditLogRepo,
+    transactionManager,
   );
   const controller = new TimeOffController(service);
 

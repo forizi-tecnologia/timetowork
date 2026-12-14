@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import type { ITransactionManager } from '../../shared/database/transaction';
 import { AuditLogRepository, type IAuditLogRepository } from '../audit/audit.repository';
 import { WorkScheduleRepository, type IWorkScheduleRepository } from '../schedules/schedules.repository';
 import { WorkSessionRepository, type IWorkSessionRepository } from '../sessions/sessions.repository';
@@ -11,12 +12,14 @@ function buildController(
   sessionRepository?: IWorkSessionRepository,
   scheduleRepository?: IWorkScheduleRepository,
   auditLogRepository?: IAuditLogRepository,
+  transactionManager?: ITransactionManager,
 ): SnackBreakController {
   const service = new SnackBreakService(
     snackBreakRepository ?? new SnackBreakRepository(),
     sessionRepository ?? new WorkSessionRepository(),
     scheduleRepository ?? new WorkScheduleRepository(),
     auditLogRepository ?? new AuditLogRepository(),
+    transactionManager,
   );
 
   return new SnackBreakController(service);
@@ -27,6 +30,7 @@ export function createSessionSnackBreaksRouter(
   sessionRepository?: IWorkSessionRepository,
   scheduleRepository?: IWorkScheduleRepository,
   auditLogRepository?: IAuditLogRepository,
+  transactionManager?: ITransactionManager,
 ): Router {
   const router = Router({ mergeParams: true });
   const controller = buildController(
@@ -34,6 +38,7 @@ export function createSessionSnackBreaksRouter(
     sessionRepository,
     scheduleRepository,
     auditLogRepository,
+    transactionManager,
   );
 
   router.post('/start', controller.start);
@@ -47,6 +52,7 @@ export function createSnackBreaksRouter(
   sessionRepository?: IWorkSessionRepository,
   scheduleRepository?: IWorkScheduleRepository,
   auditLogRepository?: IAuditLogRepository,
+  transactionManager?: ITransactionManager,
 ): Router {
   const router = Router();
   const controller = buildController(
@@ -54,6 +60,7 @@ export function createSnackBreaksRouter(
     sessionRepository,
     scheduleRepository,
     auditLogRepository,
+    transactionManager,
   );
 
   router.patch('/:id', controller.update);

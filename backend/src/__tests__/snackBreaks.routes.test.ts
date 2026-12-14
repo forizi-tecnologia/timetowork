@@ -1,6 +1,8 @@
+import type { Prisma } from '@prisma/client';
 import { ScheduleType, SnackBreakMode, SnackPeriod, type SnackBreakEntry, type TimeOffEntry } from '@prisma/client';
 import request from 'supertest';
 import { createApp } from '../app';
+import type { ITransactionManager } from '../shared/database/transaction';
 import type { CreateAuditLogData, IAuditLogRepository } from '../modules/audit/audit.repository';
 import type { IWorkScheduleRepository } from '../modules/schedules/schedules.repository';
 import type { IWorkSessionRepository } from '../modules/sessions/sessions.repository';
@@ -99,6 +101,8 @@ function buildSnackRepo(
 ): jest.Mocked<ISnackBreakRepository> {
   const snacks = [...initialSnacks];
   const timeOffs = [...initialTimeOffs];
+
+  if (sessionRef) sessionRef.snackBreaks = snacks;
 
   return {
     findBySessionId: jest.fn().mockImplementation(async (workSessionId, userId) =>
@@ -777,5 +781,55 @@ describe('Snack Breaks & AuditLog routes', () => {
       startTime: '2026-12-10T12:15:00.000Z',
       endTime: '2026-12-10T12:15:45.000Z',
     });
+  });
+
+  it('should execute snack break mutation and AuditLog inside the same transaction context', async () => {
+    const existingSnack: SnackBreakEntry = {
+      id: SNACK_ID,
+      workSessionId: SESSION_ID,
+      userId: USER_ID,
+      period: SnackPeriod.MORNING,
+      startTime: new Date('2026-12-10T12:00:00.000Z'),
+      endTime: new Date('2026-12-10T12:10:00.000Z'),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const session = buildSession({
+      startTime: new Date('2026-12-10T11:00:00.000Z'),
+      lunchTime: new Date('2026-12-10T15:00:00.000Z'),
+    });
+    const snackRepo = buildSnackRepo([existingSnack], [], session);
+    const auditRepo = buildAuditRepo();
+    const fakeTx = { __txBrand: 'mock-tx' } as unknown as Prisma.TransactionClient;
+    const transactionManager: ITransactionManager = {
+      run: jest.fn().mockImplementation(async op => op(fakeTx)),
+    };
+
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      sessionRepository: buildSessionRepo(session),
+      snackBreakRepository: snackRepo,
+      scheduleRepository: buildScheduleRepo(SnackBreakMode.TWO_PERIODS, 15),
+      auditLogRepository: auditRepo,
+      transactionManager,
+    });
+
+    const patchRes = await request(app).patch(`/api/snack-breaks/${SNACK_ID}`).send({
+      startTime: '2026-12-10T12:00:00.000Z',
+      endTime: '2026-12-10T12:20:00.000Z',
+      delayReason: 'Atraso no lanche',
+    });
+
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.generatedTimeOff.reason).toBe('Atraso no lanche');
+    expect(transactionManager.run).toHaveBeenCalledTimes(1);
+    expect(snackRepo.updateWithOptionalDelay).toHaveBeenCalledWith(
+      SNACK_ID,
+      USER_ID,
+      expect.any(Object),
+      expect.any(Object),
+      fakeTx,
+    );
+    expect(auditRepo.create).toHaveBeenCalledWith(expect.any(Object), fakeTx);
   });
 });

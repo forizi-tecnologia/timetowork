@@ -60,12 +60,14 @@ export interface CreateAuditLogData {
 }
 
 export interface IAuditLogRepository {
-  create(data: CreateAuditLogData): Promise<void>;
+  create(data: CreateAuditLogData, tx?: Prisma.TransactionClient): Promise<void>;
 }
 
 export class AuditLogRepository implements IAuditLogRepository {
-  async create(data: CreateAuditLogData): Promise<void> {
-    await prisma.auditLog.create({
+  async create(data: CreateAuditLogData, tx?: Prisma.TransactionClient): Promise<void> {
+    const client = tx ?? prisma;
+
+    await client.auditLog.create({
       data: {
         userId: data.userId,
         entityType: data.entityType,

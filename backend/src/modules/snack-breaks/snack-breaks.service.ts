@@ -1,4 +1,8 @@
 import { Prisma, SnackBreakMode, SnackPeriod, type TimeOffEntry } from '@prisma/client';
+import {
+  type ITransactionManager,
+  PrismaTransactionManager,
+} from '../../shared/database/transaction';
 import { ConflictError, NotFoundError, ValidationError } from '../../shared/errors/AppError';
 import {
   TIME_OFF_REASON_MAX_LENGTH,
@@ -287,6 +291,7 @@ export class SnackBreakService {
     private readonly sessionRepository: IWorkSessionRepository,
     private readonly scheduleRepository: IWorkScheduleRepository,
     private readonly auditLogRepository: IAuditLogRepository = new AuditLogRepository(),
+    private readonly transactionManager: ITransactionManager = new PrismaTransactionManager(),
   ) {}
 
   async start(
@@ -295,99 +300,106 @@ export class SnackBreakService {
     payload: StartSnackBreakRequest,
   ): Promise<StartSnackBreakResponse> {
     const workDate = parseWorkDate(rawDate);
-    const session = await this.sessionRepository.findByUserAndDate(userId, workDate);
-
-    if (!session || !session.startTime)
-      throw new ValidationError(
-        'Register your workday start time before starting a snack break.',
-        'SNACK_WORK_START_REQUIRED',
-      );
-
-    if (session.endTime !== null)
-      throw new ValidationError(
-        'Cannot start a snack break after workday end time.',
-        'SNACK_AFTER_WORK_END',
-      );
-
-    if (session.lunchTime !== null && session.returnTime === null)
-      throw new ValidationError(
-        'Cannot start a snack break during lunch break.',
-        'SNACK_DURING_LUNCH',
-      );
-
-    const existingSnacks = await this.snackBreakRepository.findBySessionId(session.id, userId);
-
-    if (existingSnacks.some(entry => entry.endTime === null))
-      throw new ConflictError(
-        'An active snack break is already in progress.',
-        'SNACK_ALREADY_ACTIVE',
-      );
-
     const schedule = await this.scheduleRepository.findByUserId(userId);
     const snackBreakMode = schedule?.snackBreakMode ?? DEFAULT_SNACK_BREAK_MODE;
     const timezone = schedule?.timezone ?? 'UTC';
-    const startTime =
-      payload.startTime !== undefined
-        ? parseRequiredTimestamp(payload.startTime, 'Snack break start time')
-        : anchorTimestampToWorkDate(new Date(), session.workDate, timezone);
-    const period = resolveStartPeriod(session, startTime);
 
-    if (snackBreakMode === SnackBreakMode.SINGLE_PERIOD && existingSnacks.length > 0)
-      throw new ConflictError(
-        'Only one snack break per day is allowed for your schedule.',
-        'SNACK_SINGLE_PERIOD_LIMIT',
-      );
+    const created = await this.transactionManager.run(async tx => {
+      const session = tx
+        ? await this.sessionRepository.findByUserAndDate(userId, workDate, tx)
+        : await this.sessionRepository.findByUserAndDate(userId, workDate);
 
-    if (
-      snackBreakMode === SnackBreakMode.TWO_PERIODS &&
-      existingSnacks.some(entry => entry.period === period)
-    )
-      throw new ConflictError(
-        `A snack break for the ${period.toLowerCase()} period has already been used.`,
-        'SNACK_PERIOD_ALREADY_USED',
-      );
-
-    const periodStart =
-      period === SnackPeriod.AFTERNOON ? session.returnTime : session.startTime;
-
-    if (!periodStart || startTime.getTime() < periodStart.getTime())
-      throw new ValidationError(
-        period === SnackPeriod.AFTERNOON
-          ? 'Afternoon snack break must start after lunch return.'
-          : 'Snack break must start after workday start time.',
-        period === SnackPeriod.AFTERNOON
-          ? 'SNACK_AFTERNOON_AFTER_RETURN'
-          : 'SNACK_AFTER_WORK_START',
-      );
-
-    const startMs = startTime.getTime();
-
-    for (const entry of session.timeOffs) {
-      if (startMs >= entry.startTime.getTime() && startMs < entry.endTime.getTime())
+      if (!session || !session.startTime)
         throw new ValidationError(
-          'Snack break cannot overlap with an existing time off entry.',
-          'SNACK_OVERLAP_TIME_OFF',
+          'Register your workday start time before starting a snack break.',
+          'SNACK_WORK_START_REQUIRED',
         );
-    }
 
-    let created;
+      if (session.endTime !== null)
+        throw new ValidationError(
+          'Cannot start a snack break after workday end time.',
+          'SNACK_AFTER_WORK_END',
+        );
 
-    try {
-      created = await this.snackBreakRepository.create({
-        workSessionId: session.id,
-        userId,
-        period,
-        startTime,
-      });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+      if (session.lunchTime !== null && session.returnTime === null)
+        throw new ValidationError(
+          'Cannot start a snack break during lunch break.',
+          'SNACK_DURING_LUNCH',
+        );
+
+      const existingSnacks = session.snackBreaks ?? [];
+
+      if (existingSnacks.some(entry => entry.endTime === null))
+        throw new ConflictError(
+          'An active snack break is already in progress.',
+          'SNACK_ALREADY_ACTIVE',
+        );
+
+      const startTime =
+        payload.startTime !== undefined
+          ? parseRequiredTimestamp(payload.startTime, 'Snack break start time', session.workDate)
+          : anchorTimestampToWorkDate(new Date(), session.workDate, timezone);
+      const period = resolveStartPeriod(session, startTime);
+
+      if (snackBreakMode === SnackBreakMode.SINGLE_PERIOD && existingSnacks.length > 0)
+        throw new ConflictError(
+          'Only one snack break per day is allowed for your schedule.',
+          'SNACK_SINGLE_PERIOD_LIMIT',
+        );
+
+      if (
+        snackBreakMode === SnackBreakMode.TWO_PERIODS &&
+        existingSnacks.some(entry => entry.period === period)
+      )
         throw new ConflictError(
           `A snack break for the ${period.toLowerCase()} period has already been used.`,
           'SNACK_PERIOD_ALREADY_USED',
         );
 
-      throw error;
-    }
+      const periodStart =
+        period === SnackPeriod.AFTERNOON ? session.returnTime : session.startTime;
+
+      if (!periodStart || startTime.getTime() < periodStart.getTime())
+        throw new ValidationError(
+          period === SnackPeriod.AFTERNOON
+            ? 'Afternoon snack break must start after lunch return.'
+            : 'Snack break must start after workday start time.',
+          period === SnackPeriod.AFTERNOON
+            ? 'SNACK_AFTERNOON_AFTER_RETURN'
+            : 'SNACK_AFTER_WORK_START',
+        );
+
+      const startMs = startTime.getTime();
+
+      for (const entry of session.timeOffs) {
+        if (startMs >= entry.startTime.getTime() && startMs < entry.endTime.getTime())
+          throw new ValidationError(
+            'Snack break cannot overlap with an existing time off entry.',
+            'SNACK_OVERLAP_TIME_OFF',
+          );
+      }
+
+      try {
+        const createData = {
+          workSessionId: session.id,
+          userId,
+          period,
+          startTime,
+        };
+
+        return tx
+          ? await this.snackBreakRepository.create(createData, tx)
+          : await this.snackBreakRepository.create(createData);
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+          throw new ConflictError(
+            `A snack break for the ${period.toLowerCase()} period has already been used.`,
+            'SNACK_PERIOD_ALREADY_USED',
+          );
+
+        throw error;
+      }
+    });
 
     return {
       snackBreak: toSnackBreakEntryDto(created),
@@ -405,69 +417,85 @@ export class SnackBreakService {
     if (!UUID_PATTERN.test(snackId))
       throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
 
-    const existing = await this.snackBreakRepository.findByIdForUser(snackId, userId);
-
-    if (!existing || formatWorkDate(existing.workSession.workDate) !== formatWorkDate(workDate))
-      throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
-
-    if (existing.endTime !== null)
-      throw new ValidationError('Snack break is not active.', 'SNACK_NOT_ACTIVE');
-
     const schedule = await this.scheduleRepository.findByUserId(userId);
     const snackBreakMinutes = schedule?.snackBreakMinutes ?? DEFAULT_SNACK_BREAK_MINUTES;
     const timezone = schedule?.timezone ?? 'UTC';
 
-    const rawStopTime = payload.stopTime !== undefined ? payload.stopTime : payload.endTime;
-    const stopTime =
-      rawStopTime !== undefined
-        ? parseRequiredTimestamp(rawStopTime, 'Snack break stop time')
-        : anchorTimestampToWorkDate(new Date(), existing.workSession.workDate, timezone);
+    return this.transactionManager.run(async tx => {
+      const existing = tx
+        ? await this.snackBreakRepository.findByIdForUser(snackId, userId, tx)
+        : await this.snackBreakRepository.findByIdForUser(snackId, userId);
 
-    if (stopTime.getTime() < existing.startTime.getTime())
-      throw new ValidationError(
-        'Snack break stop time cannot be earlier than start time.',
-        'SNACK_INVALID_RANGE',
+      if (!existing || formatWorkDate(existing.workSession.workDate) !== formatWorkDate(workDate))
+        throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
+
+      if (existing.endTime !== null)
+        throw new ValidationError('Snack break is not active.', 'SNACK_NOT_ACTIVE');
+
+      const rawStopTime = payload.stopTime !== undefined ? payload.stopTime : payload.endTime;
+      const stopTime =
+        rawStopTime !== undefined
+          ? parseRequiredTimestamp(
+              rawStopTime,
+              'Snack break stop time',
+              existing.workSession.workDate,
+            )
+          : anchorTimestampToWorkDate(new Date(), existing.workSession.workDate, timezone);
+
+      if (stopTime.getTime() < existing.startTime.getTime())
+        throw new ValidationError(
+          'Snack break stop time cannot be earlier than start time.',
+          'SNACK_INVALID_RANGE',
+        );
+
+      assertWithinPeriodBounds(existing.period, existing.startTime, stopTime, existing.workSession);
+      assertNoTimeOffOverlap(
+        existing.startTime,
+        stopTime,
+        existing.workSession.timeOffs,
+        existing.id,
       );
 
-    assertWithinPeriodBounds(existing.period, existing.startTime, stopTime, existing.workSession);
-    assertNoTimeOffOverlap(
-      existing.startTime,
-      stopTime,
-      existing.workSession.timeOffs,
-      existing.id,
-    );
+      const normalizedDelayReason = normalizeDelayReason(
+        payload.reason !== undefined ? payload.reason : payload.delayReason,
+      );
+      const delayTimeOff = buildDelayTimeOffInput(
+        existing.workSessionId,
+        userId,
+        existing.period,
+        existing.startTime,
+        stopTime,
+        snackBreakMinutes,
+        normalizedDelayReason ?? DEFAULT_DELAY_REASON,
+        existing.workSession,
+        existing.id,
+      );
 
-    const normalizedDelayReason = normalizeDelayReason(
-      payload.reason !== undefined ? payload.reason : payload.delayReason,
-    );
-    const delayTimeOff = buildDelayTimeOffInput(
-      existing.workSessionId,
-      userId,
-      existing.period,
-      existing.startTime,
-      stopTime,
-      snackBreakMinutes,
-      normalizedDelayReason ?? DEFAULT_DELAY_REASON,
-      existing.workSession,
-      existing.id,
-    );
+      const result = tx
+        ? await this.snackBreakRepository.stopWithOptionalDelay(
+            existing.id,
+            userId,
+            stopTime,
+            delayTimeOff,
+            tx,
+          )
+        : await this.snackBreakRepository.stopWithOptionalDelay(
+            existing.id,
+            userId,
+            stopTime,
+            delayTimeOff,
+          );
 
-    const result = await this.snackBreakRepository.stopWithOptionalDelay(
-      existing.id,
-      userId,
-      stopTime,
-      delayTimeOff,
-    );
+      if (!result)
+        throw new ValidationError('Snack break is not active.', 'SNACK_NOT_ACTIVE');
 
-    if (!result)
-      throw new ValidationError('Snack break is not active.', 'SNACK_NOT_ACTIVE');
-
-    return {
-      snackBreak: toSnackBreakEntryDto(result.snackBreak),
-      generatedTimeOff: result.generatedTimeOff
-        ? toTimeOffEntryDto(result.generatedTimeOff)
-        : null,
-    };
+      return {
+        snackBreak: toSnackBreakEntryDto(result.snackBreak),
+        generatedTimeOff: result.generatedTimeOff
+          ? toTimeOffEntryDto(result.generatedTimeOff)
+          : null,
+      };
+    });
   }
 
   async update(
@@ -478,130 +506,161 @@ export class SnackBreakService {
     if (!UUID_PATTERN.test(snackId))
       throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
 
-    const existing = await this.snackBreakRepository.findByIdForUser(snackId, userId);
-
-    if (!existing)
-      throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
-
-    const startTime =
-      payload.startTime !== undefined
-        ? parseRequiredTimestamp(payload.startTime, 'Snack break start time')
-        : existing.startTime;
-    const endTime =
-      payload.endTime !== undefined
-        ? parseRequiredTimestamp(payload.endTime, 'Snack break end time')
-        : existing.endTime;
-
-    if (!endTime)
-      throw new ValidationError('Snack break end time is required.', 'SNACK_INVALID_RANGE');
-
-    if (startTime.getTime() >= endTime.getTime())
-      throw new ValidationError(
-        'Snack break start time must be earlier than end time.',
-        'SNACK_INVALID_RANGE',
-      );
-
     const schedule = await this.scheduleRepository.findByUserId(userId);
     const snackBreakMode = schedule?.snackBreakMode ?? DEFAULT_SNACK_BREAK_MODE;
     const snackBreakMinutes = schedule?.snackBreakMinutes ?? DEFAULT_SNACK_BREAK_MINUTES;
-    const targetPeriod = resolveUpdatedPeriod(
-      existing.workSession,
-      startTime,
-      endTime,
-      existing.period,
-    );
 
-    if (targetPeriod !== existing.period && snackBreakMode === SnackBreakMode.TWO_PERIODS) {
-      const sessionSnacks = await this.snackBreakRepository.findBySessionId(
+    return this.transactionManager.run(async tx => {
+      const existing = tx
+        ? await this.snackBreakRepository.findByIdForUser(snackId, userId, tx)
+        : await this.snackBreakRepository.findByIdForUser(snackId, userId);
+
+      if (!existing)
+        throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
+
+      const startTime =
+        payload.startTime !== undefined
+          ? parseRequiredTimestamp(
+              payload.startTime,
+              'Snack break start time',
+              existing.workSession.workDate,
+            )
+          : existing.startTime;
+      const endTime =
+        payload.endTime !== undefined
+          ? parseRequiredTimestamp(
+              payload.endTime,
+              'Snack break end time',
+              existing.workSession.workDate,
+            )
+          : existing.endTime;
+
+      if (!endTime)
+        throw new ValidationError('Snack break end time is required.', 'SNACK_INVALID_RANGE');
+
+      if (startTime.getTime() >= endTime.getTime())
+        throw new ValidationError(
+          'Snack break start time must be earlier than end time.',
+          'SNACK_INVALID_RANGE',
+        );
+
+      const targetPeriod = resolveUpdatedPeriod(
+        existing.workSession,
+        startTime,
+        endTime,
+        existing.period,
+      );
+
+      if (targetPeriod !== existing.period && snackBreakMode === SnackBreakMode.TWO_PERIODS) {
+        const sessionSnacks = tx
+          ? await this.snackBreakRepository.findBySessionId(existing.workSessionId, userId, tx)
+          : await this.snackBreakRepository.findBySessionId(existing.workSessionId, userId);
+
+        if (sessionSnacks.some(entry => entry.id !== existing.id && entry.period === targetPeriod))
+          throw new ConflictError(
+            `A snack break for the ${targetPeriod.toLowerCase()} period has already been used.`,
+            'SNACK_PERIOD_ALREADY_USED',
+          );
+      }
+
+      assertWithinPeriodBounds(targetPeriod, startTime, endTime, existing.workSession);
+      assertNoTimeOffOverlap(startTime, endTime, existing.workSession.timeOffs, existing.id);
+
+      const rawReason = payload.reason !== undefined ? payload.reason : payload.delayReason;
+      const reason =
+        rawReason !== undefined
+          ? normalizeDelayReason(rawReason) ?? DEFAULT_DELAY_REASON
+          : existing.timeOffEntry?.reason ?? DEFAULT_DELAY_REASON;
+      const delayTimeOff = buildDelayTimeOffInput(
         existing.workSessionId,
         userId,
-      );
-
-      if (sessionSnacks.some(entry => entry.id !== existing.id && entry.period === targetPeriod))
-        throw new ConflictError(
-          `A snack break for the ${targetPeriod.toLowerCase()} period has already been used.`,
-          'SNACK_PERIOD_ALREADY_USED',
-        );
-    }
-
-    assertWithinPeriodBounds(targetPeriod, startTime, endTime, existing.workSession);
-    assertNoTimeOffOverlap(startTime, endTime, existing.workSession.timeOffs, existing.id);
-
-    const reason =
-      payload.reason !== undefined
-        ? normalizeDelayReason(payload.reason) ?? DEFAULT_DELAY_REASON
-        : existing.timeOffEntry?.reason ?? DEFAULT_DELAY_REASON;
-    const delayTimeOff = buildDelayTimeOffInput(
-      existing.workSessionId,
-      userId,
-      targetPeriod,
-      startTime,
-      endTime,
-      snackBreakMinutes,
-      reason,
-      existing.workSession,
-      existing.id,
-    );
-
-    let result;
-
-    try {
-      result = await this.snackBreakRepository.updateWithOptionalDelay(
+        targetPeriod,
+        startTime,
+        endTime,
+        snackBreakMinutes,
+        reason,
+        existing.workSession,
         existing.id,
-        userId,
-        { period: targetPeriod, startTime, endTime },
-        delayTimeOff,
       );
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
-        throw new ConflictError(
-          `A snack break for the ${targetPeriod.toLowerCase()} period has already been used.`,
-          'SNACK_PERIOD_ALREADY_USED',
-        );
 
-      throw error;
-    }
+      let result;
 
-    if (!result)
-      throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
+      try {
+        result = tx
+          ? await this.snackBreakRepository.updateWithOptionalDelay(
+              existing.id,
+              userId,
+              { period: targetPeriod, startTime, endTime },
+              delayTimeOff,
+              tx,
+            )
+          : await this.snackBreakRepository.updateWithOptionalDelay(
+              existing.id,
+              userId,
+              { period: targetPeriod, startTime, endTime },
+              delayTimeOff,
+            );
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+          throw new ConflictError(
+            `A snack break for the ${targetPeriod.toLowerCase()} period has already been used.`,
+            'SNACK_PERIOD_ALREADY_USED',
+          );
 
-    const snackBreakDto = toSnackBreakEntryDto(result.snackBreak);
+        throw error;
+      }
 
-    await this.auditLogRepository.create({
-      userId,
-      entityType: 'SNACK_BREAK',
-      entityId: existing.id,
-      action: 'UPDATE',
-      beforeData: toAuditSnackSnapshot(existing, existing.timeOffEntry),
-      afterData: toAuditSnackSnapshot(snackBreakDto, result.generatedTimeOff),
+      if (!result)
+        throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
+
+      const snackBreakDto = toSnackBreakEntryDto(result.snackBreak);
+      const auditData = {
+        userId,
+        entityType: 'SNACK_BREAK',
+        entityId: existing.id,
+        action: 'UPDATE',
+        beforeData: toAuditSnackSnapshot(existing, existing.timeOffEntry),
+        afterData: toAuditSnackSnapshot(snackBreakDto, result.generatedTimeOff),
+      };
+
+      if (tx) await this.auditLogRepository.create(auditData, tx);
+      else await this.auditLogRepository.create(auditData);
+
+      return {
+        snackBreak: snackBreakDto,
+        generatedTimeOff: result.generatedTimeOff
+          ? toTimeOffEntryDto(result.generatedTimeOff)
+          : null,
+      };
     });
-
-    return {
-      snackBreak: snackBreakDto,
-      generatedTimeOff: result.generatedTimeOff
-        ? toTimeOffEntryDto(result.generatedTimeOff)
-        : null,
-    };
   }
 
   async remove(userId: string, snackId: string): Promise<void> {
     if (!UUID_PATTERN.test(snackId))
       throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
 
-    const existing = await this.snackBreakRepository.findByIdForUser(snackId, userId);
+    await this.transactionManager.run(async tx => {
+      const existing = tx
+        ? await this.snackBreakRepository.findByIdForUser(snackId, userId, tx)
+        : await this.snackBreakRepository.findByIdForUser(snackId, userId);
 
-    if (!existing)
-      throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
+      if (!existing)
+        throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');
 
-    await this.snackBreakRepository.deleteWithLinkedTimeOff(existing.id, userId);
+      if (tx) await this.snackBreakRepository.deleteWithLinkedTimeOff(existing.id, userId, tx);
+      else await this.snackBreakRepository.deleteWithLinkedTimeOff(existing.id, userId);
 
-    await this.auditLogRepository.create({
-      userId,
-      entityType: 'SNACK_BREAK',
-      entityId: existing.id,
-      action: 'DELETE',
-      beforeData: toAuditSnackSnapshot(existing, existing.timeOffEntry),
-      afterData: null,
+      const auditData = {
+        userId,
+        entityType: 'SNACK_BREAK',
+        entityId: existing.id,
+        action: 'DELETE',
+        beforeData: toAuditSnackSnapshot(existing, existing.timeOffEntry),
+        afterData: null,
+      };
+
+      if (tx) await this.auditLogRepository.create(auditData, tx);
+      else await this.auditLogRepository.create(auditData);
     });
   }
 }

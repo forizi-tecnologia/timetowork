@@ -15,6 +15,7 @@ export interface UpdateSnackBreakRequest {
   startTime?: string;
   endTime?: string;
   reason?: string | null;
+  delayReason?: string | null;
 }
 
 export interface StartSnackBreakResponse {

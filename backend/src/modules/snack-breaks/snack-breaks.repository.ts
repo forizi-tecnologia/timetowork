@@ -1,4 +1,10 @@
-import type { SnackBreakEntry, SnackPeriod, TimeOffEntry, WorkSession } from '@prisma/client';
+import type {
+  Prisma,
+  SnackBreakEntry,
+  SnackPeriod,
+  TimeOffEntry,
+  WorkSession,
+} from '@prisma/client';
 import { prisma } from '../../shared/database/prisma';
 
 export interface CreateSnackBreakData {
@@ -33,34 +39,56 @@ export type SnackBreakWithRelations = SnackBreakEntry & {
 };
 
 export interface ISnackBreakRepository {
-  findBySessionId(workSessionId: string, userId: string): Promise<SnackBreakEntry[]>;
-  findByIdForUser(id: string, userId: string): Promise<SnackBreakWithRelations | null>;
-  create(data: CreateSnackBreakData): Promise<SnackBreakEntry>;
+  findBySessionId(
+    workSessionId: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<SnackBreakEntry[]>;
+  findByIdForUser(
+    id: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<SnackBreakWithRelations | null>;
+  create(data: CreateSnackBreakData, tx?: Prisma.TransactionClient): Promise<SnackBreakEntry>;
   stopWithOptionalDelay(
     id: string,
     userId: string,
     endTime: Date,
     delayTimeOff: DelayTimeOffInput | null,
+    tx?: Prisma.TransactionClient,
   ): Promise<SnackBreakMutationResult | null>;
   updateWithOptionalDelay(
     id: string,
     userId: string,
     data: UpdateSnackBreakData,
     delayTimeOff: DelayTimeOffInput | null,
+    tx?: Prisma.TransactionClient,
   ): Promise<SnackBreakMutationResult | null>;
-  deleteWithLinkedTimeOff(id: string, userId: string): Promise<void>;
+  deleteWithLinkedTimeOff(
+    id: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void>;
 }
 
 export class SnackBreakRepository implements ISnackBreakRepository {
-  async findBySessionId(workSessionId: string, userId: string): Promise<SnackBreakEntry[]> {
-    return prisma.snackBreakEntry.findMany({
+  async findBySessionId(
+    workSessionId: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<SnackBreakEntry[]> {
+    return (tx ?? prisma).snackBreakEntry.findMany({
       where: { workSessionId, userId },
       orderBy: { startTime: 'asc' },
     });
   }
 
-  async findByIdForUser(id: string, userId: string): Promise<SnackBreakWithRelations | null> {
-    return prisma.snackBreakEntry.findFirst({
+  async findByIdForUser(
+    id: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<SnackBreakWithRelations | null> {
+    return (tx ?? prisma).snackBreakEntry.findFirst({
       where: { id, userId },
       include: {
         workSession: {
@@ -75,8 +103,11 @@ export class SnackBreakRepository implements ISnackBreakRepository {
     });
   }
 
-  async create(data: CreateSnackBreakData): Promise<SnackBreakEntry> {
-    return prisma.snackBreakEntry.create({ data });
+  async create(
+    data: CreateSnackBreakData,
+    tx?: Prisma.TransactionClient,
+  ): Promise<SnackBreakEntry> {
+    return (tx ?? prisma).snackBreakEntry.create({ data });
   }
 
   async stopWithOptionalDelay(
@@ -84,16 +115,19 @@ export class SnackBreakRepository implements ISnackBreakRepository {
     userId: string,
     endTime: Date,
     delayTimeOff: DelayTimeOffInput | null,
+    tx?: Prisma.TransactionClient,
   ): Promise<SnackBreakMutationResult | null> {
-    return prisma.$transaction(async tx => {
-      const updated = await tx.snackBreakEntry.updateMany({
+    const execute = async (
+      client: Prisma.TransactionClient,
+    ): Promise<SnackBreakMutationResult | null> => {
+      const updated = await client.snackBreakEntry.updateMany({
         where: { id, userId, endTime: null },
         data: { endTime },
       });
 
       if (updated.count === 0) return null;
 
-      const snackBreak = await tx.snackBreakEntry.findFirst({
+      const snackBreak = await client.snackBreakEntry.findFirst({
         where: { id, userId },
       });
 
@@ -102,7 +136,7 @@ export class SnackBreakRepository implements ISnackBreakRepository {
       if (!delayTimeOff)
         return { snackBreak, generatedTimeOff: null };
 
-      const generatedTimeOff = await tx.timeOffEntry.create({
+      const generatedTimeOff = await client.timeOffEntry.create({
         data: {
           workSessionId: delayTimeOff.workSessionId,
           userId,
@@ -114,7 +148,9 @@ export class SnackBreakRepository implements ISnackBreakRepository {
       });
 
       return { snackBreak, generatedTimeOff };
-    });
+    };
+
+    return tx ? execute(tx) : prisma.$transaction(execute);
   }
 
   async updateWithOptionalDelay(
@@ -122,65 +158,88 @@ export class SnackBreakRepository implements ISnackBreakRepository {
     userId: string,
     data: UpdateSnackBreakData,
     delayTimeOff: DelayTimeOffInput | null,
+    tx?: Prisma.TransactionClient,
   ): Promise<SnackBreakMutationResult | null> {
-    return prisma.$transaction(async tx => {
-      const updated = await tx.snackBreakEntry.updateMany({
+    const execute = async (
+      client: Prisma.TransactionClient,
+    ): Promise<SnackBreakMutationResult | null> => {
+      const updated = await client.snackBreakEntry.updateMany({
         where: { id, userId },
         data,
       });
 
       if (updated.count === 0) return null;
 
-      const snackBreak = await tx.snackBreakEntry.findFirst({
+      const snackBreak = await client.snackBreakEntry.findFirst({
         where: { id, userId },
       });
 
       if (!snackBreak) return null;
 
       if (!delayTimeOff) {
-        await tx.timeOffEntry.deleteMany({
+        await client.timeOffEntry.deleteMany({
           where: { snackBreakEntryId: id, userId },
         });
 
         return { snackBreak, generatedTimeOff: null };
       }
 
-      const existingDelay = await tx.timeOffEntry.findFirst({
+      const existingDelay = await client.timeOffEntry.findFirst({
         where: { snackBreakEntryId: id, userId },
       });
 
-      const generatedTimeOff = existingDelay
-        ? await tx.timeOffEntry.update({
-            where: { id: existingDelay.id },
-            data: {
-              startTime: delayTimeOff.startTime,
-              endTime: delayTimeOff.endTime,
-              reason: delayTimeOff.reason,
-            },
-          })
-        : await tx.timeOffEntry.create({
-            data: {
-              workSessionId: delayTimeOff.workSessionId,
-              userId,
-              snackBreakEntryId: id,
-              startTime: delayTimeOff.startTime,
-              endTime: delayTimeOff.endTime,
-              reason: delayTimeOff.reason,
-            },
-          });
+      let generatedTimeOff: TimeOffEntry | null = null;
+
+      if (existingDelay) {
+        await client.timeOffEntry.updateMany({
+          where: { id: existingDelay.id, userId },
+          data: {
+            startTime: delayTimeOff.startTime,
+            endTime: delayTimeOff.endTime,
+            reason: delayTimeOff.reason,
+          },
+        });
+        generatedTimeOff = await client.timeOffEntry.findFirst({
+          where: { id: existingDelay.id, userId },
+        });
+      } else {
+        generatedTimeOff = await client.timeOffEntry.create({
+          data: {
+            workSessionId: delayTimeOff.workSessionId,
+            userId,
+            snackBreakEntryId: id,
+            startTime: delayTimeOff.startTime,
+            endTime: delayTimeOff.endTime,
+            reason: delayTimeOff.reason,
+          },
+        });
+      }
 
       return { snackBreak, generatedTimeOff };
-    });
+    };
+
+    return tx ? execute(tx) : prisma.$transaction(execute);
   }
 
-  async deleteWithLinkedTimeOff(id: string, userId: string): Promise<void> {
-    await prisma.$transaction(async tx => {
-      await tx.timeOffEntry.deleteMany({
+  async deleteWithLinkedTimeOff(
+    id: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const execute = async (client: Prisma.TransactionClient): Promise<void> => {
+      await client.timeOffEntry.deleteMany({
         where: { snackBreakEntryId: id, userId },
       });
-      await tx.snackBreakEntry.deleteMany({
+      await client.snackBreakEntry.deleteMany({
         where: { id, userId },
       });
-    });
+    };
+
+    if (tx) {
+      await execute(tx);
+      return;
+    }
+
+    await prisma.$transaction(execute);
   }
 }

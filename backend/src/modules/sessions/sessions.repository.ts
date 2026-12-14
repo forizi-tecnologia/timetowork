@@ -1,12 +1,18 @@
-import { SnackPeriod } from '@prisma/client';
+import { type Prisma, SnackPeriod } from '@prisma/client';
 import { prisma } from '../../shared/database/prisma';
 import type { ChronologicalEvents } from '../../shared/utils/workTimeRules';
 import type { WorkSessionWithTimeOffs } from './sessions.types';
 
-const SESSION_RELATIONS_INCLUDE = {
+const MAX_AUTO_END_BATCH = 90;
+
+const SESSION_TIME_OFFS_INCLUDE = {
   timeOffs: {
     orderBy: { startTime: 'asc' },
   },
+} as const;
+
+const SESSION_RELATIONS_INCLUDE = {
+  ...SESSION_TIME_OFFS_INCLUDE,
   snackBreaks: {
     orderBy: { startTime: 'asc' },
   },
@@ -20,7 +26,11 @@ export interface SaveWorkSessionData extends ChronologicalEvents {
 }
 
 export interface IWorkSessionRepository {
-  findByUserAndDate(userId: string, workDate: Date): Promise<WorkSessionWithTimeOffs | null>;
+  findByUserAndDate(
+    userId: string,
+    workDate: Date,
+    tx?: Prisma.TransactionClient,
+  ): Promise<WorkSessionWithTimeOffs | null>;
   findCompletedInRange(
     userId: string,
     startDate: Date,
@@ -35,6 +45,7 @@ export interface IWorkSessionRepository {
     userId: string,
     workDate: Date,
     data: SaveWorkSessionData,
+    tx?: Prisma.TransactionClient,
   ): Promise<WorkSessionWithTimeOffs>;
   clearEvents(
     sessionId: string,
@@ -42,6 +53,7 @@ export interface IWorkSessionRepository {
     clearedEvents: ChronologicalEvents,
     clearTimeOffs: boolean,
     clearAfternoonSnack?: boolean,
+    tx?: Prisma.TransactionClient,
   ): Promise<WorkSessionWithTimeOffs>;
   recordLastActivity(userId: string, workDate: Date, lastActivityAt: Date): Promise<void>;
   findIncompleteBeforeDate(
@@ -65,8 +77,9 @@ export class WorkSessionRepository implements IWorkSessionRepository {
   async findByUserAndDate(
     userId: string,
     workDate: Date,
+    tx?: Prisma.TransactionClient,
   ): Promise<WorkSessionWithTimeOffs | null> {
-    return prisma.workSession.findUnique({
+    return (tx ?? prisma).workSession.findUnique({
       where: { userId_workDate: { userId, workDate } },
       include: SESSION_RELATIONS_INCLUDE,
     });
@@ -84,7 +97,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         startTime: { not: null },
         endTime: { not: null },
       },
-      include: SESSION_RELATIONS_INCLUDE,
+      include: SESSION_TIME_OFFS_INCLUDE,
       orderBy: { workDate: 'asc' },
     });
   }
@@ -99,7 +112,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         userId,
         workDate: { gte: startDate, lte: endDate },
       },
-      include: SESSION_RELATIONS_INCLUDE,
+      include: SESSION_TIME_OFFS_INCLUDE,
       orderBy: { workDate: 'asc' },
     });
   }
@@ -108,6 +121,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
     userId: string,
     workDate: Date,
     data: SaveWorkSessionData,
+    tx?: Prisma.TransactionClient,
   ): Promise<WorkSessionWithTimeOffs> {
     const persistenceData: SaveWorkSessionData = {
       startTime: data.startTime,
@@ -124,7 +138,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
 
     if (data.lastActivityAt !== undefined) persistenceData.lastActivityAt = data.lastActivityAt;
 
-    return prisma.workSession.upsert({
+    return (tx ?? prisma).workSession.upsert({
       where: { userId_workDate: { userId, workDate } },
       create: {
         userId,
@@ -142,19 +156,20 @@ export class WorkSessionRepository implements IWorkSessionRepository {
     clearedEvents: ChronologicalEvents,
     clearTimeOffs: boolean,
     clearAfternoonSnack?: boolean,
+    tx?: Prisma.TransactionClient,
   ): Promise<WorkSessionWithTimeOffs> {
     const shouldClearAfternoonSnack = clearAfternoonSnack ?? clearedEvents.returnTime === null;
 
-    return prisma.$transaction(async tx => {
+    const execute = async (client: Prisma.TransactionClient): Promise<WorkSessionWithTimeOffs> => {
       if (clearTimeOffs) {
-        await tx.timeOffEntry.deleteMany({
+        await client.timeOffEntry.deleteMany({
           where: { workSessionId: sessionId, userId },
         });
-        await tx.snackBreakEntry.deleteMany({
+        await client.snackBreakEntry.deleteMany({
           where: { workSessionId: sessionId, userId },
         });
       } else if (shouldClearAfternoonSnack) {
-        const afternoonSnacks = await tx.snackBreakEntry.findMany({
+        const afternoonSnacks = await client.snackBreakEntry.findMany({
           where: {
             workSessionId: sessionId,
             userId,
@@ -166,14 +181,14 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         if (afternoonSnacks.length > 0) {
           const snackIds = afternoonSnacks.map(snack => snack.id);
 
-          await tx.timeOffEntry.deleteMany({
+          await client.timeOffEntry.deleteMany({
             where: {
               workSessionId: sessionId,
               userId,
               snackBreakEntryId: { in: snackIds },
             },
           });
-          await tx.snackBreakEntry.deleteMany({
+          await client.snackBreakEntry.deleteMany({
             where: {
               id: { in: snackIds },
               userId,
@@ -187,7 +202,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
           ? { autoEnded: false, autoEndConfirmedAt: null, lastActivityAt: null }
           : {};
 
-      return tx.workSession.update({
+      return client.workSession.update({
         where: { id: sessionId, userId },
         data: {
           ...clearedEvents,
@@ -195,7 +210,9 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         },
         include: SESSION_RELATIONS_INCLUDE,
       });
-    });
+    };
+
+    return tx ? execute(tx) : prisma.$transaction(execute);
   }
 
   async recordLastActivity(userId: string, workDate: Date, lastActivityAt: Date): Promise<void> {
@@ -205,7 +222,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         workDate,
         startTime: { not: null },
         lunchTime: { not: null },
-        returnTime: { not: null },
+        returnTime: { not: null, lt: lastActivityAt },
         endTime: null,
       },
       data: { lastActivityAt },
@@ -227,6 +244,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
       },
       include: SESSION_RELATIONS_INCLUDE,
       orderBy: { workDate: 'asc' },
+      take: MAX_AUTO_END_BATCH,
     });
   }
 
@@ -240,6 +258,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
       },
       include: SESSION_RELATIONS_INCLUDE,
       orderBy: { workDate: 'desc' },
+      take: MAX_AUTO_END_BATCH,
     });
   }
 

@@ -1,6 +1,7 @@
 import { ScheduleType, SnackBreakMode, SnackPeriod } from '@prisma/client';
 import request from 'supertest';
 import { createApp } from '../app';
+import type { CreateAuditLogData, IAuditLogRepository } from '../modules/audit/audit.repository';
 import type { IWorkScheduleRepository } from '../modules/schedules/schedules.repository';
 import type { IWorkSessionRepository } from '../modules/sessions/sessions.repository';
 import type { WorkSessionWithTimeOffs } from '../modules/sessions/sessions.types';
@@ -664,7 +665,36 @@ function buildStatefulSessionRepo(
 
       return cloneSession(created);
     }),
-    clearEvents: jest.fn(),
+    clearEvents: jest.fn().mockImplementation(
+      async (sessionId, userId, clearedEvents, clearTimeOffs, clearAfternoonSnack) => {
+        const found = store.find(s => s.id === sessionId && s.userId === userId);
+        if (!found) throw new Error('Session not found');
+
+        found.startTime = clearedEvents.startTime;
+        found.lunchTime = clearedEvents.lunchTime;
+        found.returnTime = clearedEvents.returnTime;
+        found.endTime = clearedEvents.endTime;
+
+        if (clearTimeOffs) {
+          found.timeOffs = [];
+          found.snackBreaks = [];
+        } else if (clearAfternoonSnack) {
+          const afternoonIds = new Set(
+            (found.snackBreaks ?? [])
+              .filter(s => s.period === SnackPeriod.AFTERNOON)
+              .map(s => s.id),
+          );
+          found.timeOffs = found.timeOffs.filter(
+            t => !t.snackBreakEntryId || !afternoonIds.has(t.snackBreakEntryId),
+          );
+          found.snackBreaks = (found.snackBreaks ?? []).filter(
+            s => s.period !== SnackPeriod.AFTERNOON,
+          );
+        }
+
+        return cloneSession(found);
+      },
+    ),
     recordLastActivity: jest.fn().mockImplementation(async (userId, workDate, lastActivityAt) => {
       const targetTime = workDate.getTime();
       const found = store.find(
@@ -674,6 +704,7 @@ function buildStatefulSessionRepo(
           session.startTime !== null &&
           session.lunchTime !== null &&
           session.returnTime !== null &&
+          session.returnTime.getTime() < lastActivityAt.getTime() &&
           session.endTime === null,
       );
 
@@ -807,7 +838,24 @@ describe('Smart Auto-End routes', () => {
     const missingRes = await request(app).post('/api/sessions/2026-12-11/activity');
     expect(missingRes.status).toBe(204);
 
-    expect(sessionRepo.recordLastActivity).toHaveBeenCalledTimes(1);
+    expect(sessionRepo.findByUserAndDate).not.toHaveBeenCalled();
+
+    const storedActive = await sessionRepo.findByUserAndDate(
+      USER_ID,
+      new Date('2026-12-14T00:00:00.000Z'),
+    );
+    const storedTwoEvents = await sessionRepo.findByUserAndDate(
+      USER_ID,
+      new Date('2026-12-13T00:00:00.000Z'),
+    );
+    const storedCompleted = await sessionRepo.findByUserAndDate(
+      USER_ID,
+      new Date('2026-12-12T00:00:00.000Z'),
+    );
+
+    expect(storedActive?.lastActivityAt?.toISOString()).toBe('2026-12-14T21:15:00.000Z');
+    expect(storedTwoEvents?.lastActivityAt).toBeNull();
+    expect(storedCompleted?.lastActivityAt).toBeNull();
   });
 
   it('POST /api/sessions/auto-end/reconcile leaves today and manual sessions untouched and auto-ends prior incomplete days', async () => {
@@ -1134,5 +1182,83 @@ describe('Smart Auto-End routes', () => {
 
     expect(activeRes.status).toBe(400);
     expect(activeRes.body.code).toBe('SNACK_ACTIVE_BEFORE_WORK_END');
+  });
+
+  it('DELETE /api/sessions/:workDate/events/:eventKey records AuditLog when cascading snack breaks and linked time off', async () => {
+    const snackId = '44444444-4444-4444-8444-444444444444';
+    const delayId = '55555555-5555-4555-8555-555555555555';
+    const sessionWithAfternoonSnack: WorkSessionWithTimeOffs = {
+      id: SESSION_ID,
+      userId: USER_ID,
+      workDate: new Date('2026-12-11T00:00:00.000Z'),
+      startTime: new Date('2026-12-11T11:00:00.000Z'),
+      lunchTime: new Date('2026-12-11T15:00:00.000Z'),
+      returnTime: new Date('2026-12-11T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [
+        {
+          id: delayId,
+          workSessionId: SESSION_ID,
+          userId: USER_ID,
+          snackBreakEntryId: snackId,
+          startTime: new Date('2026-12-11T17:15:00.000Z'),
+          endTime: new Date('2026-12-11T17:20:00.000Z'),
+          reason: 'Snack break delay',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+      snackBreaks: [
+        {
+          id: snackId,
+          workSessionId: SESSION_ID,
+          userId: USER_ID,
+          period: SnackPeriod.AFTERNOON,
+          startTime: new Date('2026-12-11T17:00:00.000Z'),
+          endTime: new Date('2026-12-11T17:20:00.000Z'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    };
+
+    const sessionRepo = buildStatefulSessionRepo([sessionWithAfternoonSnack]);
+    const auditRepo: jest.Mocked<IAuditLogRepository> = {
+      create: jest.fn().mockResolvedValue(undefined),
+    };
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+      auditLogRepository: auditRepo,
+    });
+
+    const clearRes = await request(app).delete('/api/sessions/2026-12-11/events/return');
+
+    expect(clearRes.status).toBe(200);
+    expect(auditRepo.create).toHaveBeenCalledTimes(2);
+    const entries = auditRepo.create.mock.calls.map(call => call[0] as CreateAuditLogData);
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          userId: USER_ID,
+          entityType: 'SNACK_BREAK',
+          entityId: snackId,
+          action: 'DELETE',
+        }),
+        expect.objectContaining({
+          userId: USER_ID,
+          entityType: 'TIME_OFF',
+          entityId: delayId,
+          action: 'DELETE',
+        }),
+      ]),
+    );
   });
 });

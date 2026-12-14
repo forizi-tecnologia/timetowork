@@ -1,3 +1,7 @@
+import {
+  type ITransactionManager,
+  PrismaTransactionManager,
+} from '../../shared/database/transaction';
 import { NotFoundError, ValidationError } from '../../shared/errors/AppError';
 import {
   TIME_OFF_REASON_MAX_LENGTH,
@@ -38,6 +42,7 @@ export class TimeOffService {
     private readonly timeOffRepository: ITimeOffRepository,
     private readonly sessionRepository: IWorkSessionRepository,
     private readonly auditLogRepository: IAuditLogRepository = new AuditLogRepository(),
+    private readonly transactionManager: ITransactionManager = new PrismaTransactionManager(),
   ) {}
 
   async create(
@@ -46,36 +51,43 @@ export class TimeOffService {
     payload: CreateTimeOffRequest,
   ): Promise<TimeOffEntryDto> {
     const workDate = parseWorkDate(rawDate);
-    const startTime = parseRequiredTimestamp(payload.startTime, 'Time off start time');
-    const endTime = parseRequiredTimestamp(payload.endTime, 'Time off end time');
-
-    const session = await this.sessionRepository.findByUserAndDate(userId, workDate);
-
-    if (!session || !session.startTime)
-      throw new ValidationError(
-        'Register your workday start time before adding time off.',
-        'TIME_OFF_WORK_START_REQUIRED',
-      );
-
-    validateTimeOffBounds(
-      { startTime, endTime },
-      {
-        startTime: session.startTime,
-        lunchTime: session.lunchTime,
-        returnTime: session.returnTime,
-        endTime: session.endTime,
-      },
-      session.timeOffs,
-    );
-
+    const startTime = parseRequiredTimestamp(payload.startTime, 'Time off start time', workDate);
+    const endTime = parseRequiredTimestamp(payload.endTime, 'Time off end time', workDate);
     const reason = normalizeReason(payload.reason);
 
-    const created = await this.timeOffRepository.create({
-      workSessionId: session.id,
-      userId,
-      startTime,
-      endTime,
-      reason,
+    const created = await this.transactionManager.run(async tx => {
+      const session = tx
+        ? await this.sessionRepository.findByUserAndDate(userId, workDate, tx)
+        : await this.sessionRepository.findByUserAndDate(userId, workDate);
+
+      if (!session || !session.startTime)
+        throw new ValidationError(
+          'Register your workday start time before adding time off.',
+          'TIME_OFF_WORK_START_REQUIRED',
+        );
+
+      validateTimeOffBounds(
+        { startTime, endTime },
+        {
+          startTime: session.startTime,
+          lunchTime: session.lunchTime,
+          returnTime: session.returnTime,
+          endTime: session.endTime,
+        },
+        session.timeOffs,
+      );
+
+      const createData = {
+        workSessionId: session.id,
+        userId,
+        startTime,
+        endTime,
+        reason,
+      };
+
+      return tx
+        ? this.timeOffRepository.create(createData, tx)
+        : this.timeOffRepository.create(createData);
     });
 
     return toTimeOffEntryDto(created);
@@ -89,68 +101,93 @@ export class TimeOffService {
     if (!UUID_PATTERN.test(entryId))
       throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
-    const existing = await this.timeOffRepository.findByIdForUser(entryId, userId);
+    return this.transactionManager.run(async tx => {
+      const existing = tx
+        ? await this.timeOffRepository.findByIdForUser(entryId, userId, tx)
+        : await this.timeOffRepository.findByIdForUser(entryId, userId);
 
-    if (!existing)
-      throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
+      if (!existing)
+        throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
-    const startTime = parseRequiredTimestamp(payload.startTime, 'Time off start time');
-    const endTime = parseRequiredTimestamp(payload.endTime, 'Time off end time');
-    const session = existing.workSession;
+      const session = existing.workSession;
+      const startTime = parseRequiredTimestamp(
+        payload.startTime,
+        'Time off start time',
+        session.workDate,
+      );
+      const endTime = parseRequiredTimestamp(
+        payload.endTime,
+        'Time off end time',
+        session.workDate,
+      );
 
-    validateTimeOffBounds(
-      { id: existing.id, startTime, endTime },
-      {
-        startTime: session.startTime,
-        lunchTime: session.lunchTime,
-        returnTime: session.returnTime,
-        endTime: session.endTime,
-      },
-      session.timeOffs,
-    );
+      validateTimeOffBounds(
+        { id: existing.id, startTime, endTime },
+        {
+          startTime: session.startTime,
+          lunchTime: session.lunchTime,
+          returnTime: session.returnTime,
+          endTime: session.endTime,
+        },
+        session.timeOffs,
+      );
 
-    const reason = normalizeReason(payload.reason);
+      const reason = normalizeReason(payload.reason);
+      const updateData = { startTime, endTime, reason };
 
-    const updated = await this.timeOffRepository.update(existing.id, {
-      startTime,
-      endTime,
-      reason,
+      const updated = tx
+        ? await this.timeOffRepository.update(existing.id, userId, updateData, tx)
+        : await this.timeOffRepository.update(existing.id, userId, updateData);
+
+      if (!updated)
+        throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
+
+      if (existing.snackBreakEntryId) {
+        const auditData = {
+          userId,
+          entityType: 'TIME_OFF',
+          entityId: existing.id,
+          action: 'UPDATE',
+          beforeData: { ...toTimeOffEntryDto(existing) },
+          afterData: { ...toTimeOffEntryDto(updated) },
+        };
+
+        if (tx) await this.auditLogRepository.create(auditData, tx);
+        else await this.auditLogRepository.create(auditData);
+      }
+
+      return toTimeOffEntryDto(updated);
     });
-
-    if (existing.snackBreakEntryId) {
-      await this.auditLogRepository.create({
-        userId,
-        entityType: 'TIME_OFF',
-        entityId: existing.id,
-        action: 'UPDATE',
-        beforeData: { ...toTimeOffEntryDto(existing) },
-        afterData: { ...toTimeOffEntryDto(updated) },
-      });
-    }
-
-    return toTimeOffEntryDto(updated);
   }
 
   async remove(userId: string, entryId: string): Promise<void> {
     if (!UUID_PATTERN.test(entryId))
       throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
-    const existing = await this.timeOffRepository.findByIdForUser(entryId, userId);
+    await this.transactionManager.run(async tx => {
+      const existing = tx
+        ? await this.timeOffRepository.findByIdForUser(entryId, userId, tx)
+        : await this.timeOffRepository.findByIdForUser(entryId, userId);
 
-    if (!existing)
-      throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
+      if (!existing)
+        throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
-    await this.timeOffRepository.deleteById(existing.id);
+      if (tx) await this.timeOffRepository.deleteById(existing.id, userId, tx);
+      else await this.timeOffRepository.deleteById(existing.id, userId);
 
-    if (existing.snackBreakEntryId) {
-      await this.auditLogRepository.create({
-        userId,
-        entityType: 'TIME_OFF',
-        entityId: existing.id,
-        action: 'DELETE',
-        beforeData: { ...toTimeOffEntryDto(existing) },
-        afterData: null,
-      });
-    }
+      if (existing.snackBreakEntryId) {
+        const auditData = {
+          userId,
+          entityType: 'TIME_OFF',
+          entityId: existing.id,
+          action: 'DELETE',
+          beforeData: { ...toTimeOffEntryDto(existing) },
+          afterData: null,
+        };
+
+        if (tx) await this.auditLogRepository.create(auditData, tx);
+        else await this.auditLogRepository.create(auditData);
+      }
+    });
   }
 }

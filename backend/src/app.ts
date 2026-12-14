@@ -26,6 +26,11 @@ import {
 } from './modules/time-off/time-off.routes';
 import type { ITimeOffRepository } from './modules/time-off/time-off.repository';
 import { env } from './shared/config/env';
+import {
+  type ITransactionManager,
+  PassthroughTransactionManager,
+  PrismaTransactionManager,
+} from './shared/database/transaction';
 import type { IEmailSender } from './shared/email/email.types';
 import { createErrorHandler, notFoundHandler } from './shared/middleware/errorHandler';
 import { createAuthRateLimiter, type AuthRateLimitOptions } from './shared/middleware/rateLimit';
@@ -48,6 +53,7 @@ export interface AppDependencies {
   resolveTestUserId?: () => Promise<string>;
   resolveTestUserRules?: () => Promise<number>;
   rateLimitOptions?: AuthRateLimitOptions;
+  transactionManager?: ITransactionManager;
 }
 
 export function createApp(deps: AppDependencies = {}): Express {
@@ -67,6 +73,16 @@ export function createApp(deps: AppDependencies = {}): Express {
   const authRepository = deps.authRepository ?? new AuthRepository();
   const requireAuth = createRequireAuthMiddleware(authRepository, deps.resolveTestUserId);
   const requireAdmin = createRequireAdminMiddleware(authRepository, deps.resolveTestUserRules);
+  const hasMockedWorkRepositories = Boolean(
+    deps.sessionRepository ||
+      deps.snackBreakRepository ||
+      deps.timeOffRepository ||
+      deps.auditLogRepository,
+  );
+  const transactionManager =
+    deps.transactionManager ??
+    (hasMockedWorkRepositories ? new PassthroughTransactionManager() : new PrismaTransactionManager());
+
   const apiRateLimiter = createAuthRateLimiter({
     windowMs: 60_000,
     limit: 120,
@@ -94,6 +110,7 @@ export function createApp(deps: AppDependencies = {}): Express {
       deps.sessionRepository,
       deps.scheduleRepository,
       deps.auditLogRepository,
+      transactionManager,
     ),
   );
   app.use(
@@ -104,13 +121,19 @@ export function createApp(deps: AppDependencies = {}): Express {
       deps.timeOffRepository,
       deps.sessionRepository,
       deps.auditLogRepository,
+      transactionManager,
     ),
   );
   app.use(
     '/api/sessions',
     apiRateLimiter,
     requireAuth,
-    createSessionsRouter(deps.sessionRepository, deps.scheduleRepository),
+    createSessionsRouter(
+      deps.sessionRepository,
+      deps.scheduleRepository,
+      deps.auditLogRepository,
+      transactionManager,
+    ),
   );
   app.use(
     '/api/snack-breaks',
@@ -121,6 +144,7 @@ export function createApp(deps: AppDependencies = {}): Express {
       deps.sessionRepository,
       deps.scheduleRepository,
       deps.auditLogRepository,
+      transactionManager,
     ),
   );
   app.use(
@@ -131,6 +155,7 @@ export function createApp(deps: AppDependencies = {}): Express {
       deps.timeOffRepository,
       deps.sessionRepository,
       deps.auditLogRepository,
+      transactionManager,
     ),
   );
   app.use(
