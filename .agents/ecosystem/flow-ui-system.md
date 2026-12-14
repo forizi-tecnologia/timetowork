@@ -18,7 +18,7 @@ All shared UI controls live in `src/components/ui/` and are exported from `src/c
 - `LanguageToggle`: Supports `'pill'` (public/auth headers) and `'flag-menu'` (circular country-flag dropdown in sidebar) connected to `I18nContext`.
 - `EmailInput`: Accessible email input (`type="email"`, `inputMode="email"`) with built-in required/format/254-char validation on blur & post-blur changes, localized `pt-BR`/`en-US` messages via `useI18n()`, optional `onValidChange`, and external `error` override.
 - `PasswordInput`: Accessible password input with show/hide eye toggle, `required` indicator, `error`, `helperText`, and pass-through `autoComplete`.
-- `TimeInput`: Dual-mode (`24h` / `12h`) accessible time input supporting masked typing, quick adjustments, and defaulting empty minutes to `00` (and submitting enclosing forms) when only the hour is typed and `Enter` or minute blur occurs.
+- `TimeInput`: Dual-mode (`24h` / `12h`) accessible time input with select-on-focus for populated segments, auto-advance to minutes on 2 hour digits, `Backspace` from cleared/empty minutes jumping back to the hour field, and defaulting empty minutes to `00` (and submitting enclosing forms) when only the hour is typed and `Enter` or minute blur occurs.
 - `DatePicker`: Custom localized calendar popover (`DD/MM/YYYY` display, month/year switcher, `Today` shortcut, non-working day dimming via `workingDays`, Escape/outside-click dismissal) styled for both Dark Obsidian and Light modes.
 
 ## Workspace Shell & Domain Work Components
@@ -26,7 +26,9 @@ All shared UI controls live in `src/components/ui/` and are exported from `src/c
 - `AppShell` (`src/components/layout/AppShell.tsx`): Responsive workspace shell featuring a fixed desktop sidebar (brand header, navigation links, circular flag `LanguageToggle` + theme toggle above the user profile/logout card, and `AppFooter` with `By Forizi` + `v{APP_VERSION}` on opposite ends) and a mobile header + slide-down navigation drawer.
 - `LiveTimerCard` (`src/components/work/LiveTimerCard.tsx`): Circular progress ring showing live worked duration against daily target, with contextual Quick Punch + Manual entry buttons for the next pending workday step.
 - `WorkTimelineCard` (`src/components/work/WorkTimelineCard.tsx`): Connected 4-step chronological timeline (`Start`, `Lunch`, `Return`, `End`) with milestone status indicators and quick record, manual edit, and cascading clear controls.
-- `DailySummaryCard` & `MonthlySummaryCard` (`src/components/work/`): Live daily breakdown (`Morning`, `Lunch`, `Afternoon`, `Snack break` placeholder at `0m`, `Time off`, `Worked`, `Extra`, `Owed` with active in-progress indicators) and monthly `Extra` / `Owed` totals with completed days.
+- `DailySummaryCard` & `MonthlySummaryCard` (`src/components/work/`): Live daily breakdown (`Morning`, `Lunch`, `Afternoon`, `Snack break` showing actual/in-progress snack duration and opening `SnackBreakModal` on click, `Time off`, `Worked`, `Extra`, `Owed` with active in-progress indicators) and monthly `Extra` / `Owed` totals with completed days.
+- `TimeOffBar` (`src/components/work/TimeOffBar.tsx`): Compact bar housing the `"Start snack"` / live `"Snack · MM:SS"` trigger pill, quick time-off timer, expandable manual time-off entry form, and recorded interruptions list with edit/delete actions.
+- `SnackBreakModal` (`src/components/work/SnackBreakModal.tsx`): Built on `Modal`, presenting a simplified layout focused on a large centered countdown (`MM:SS`) and Start/Stop controls (continuing across minimize/reload and switching to rose/danger styling when exceeded), disabled-state explanations, and inline edit + delete confirmation for recorded breaks (with floating notification warning when morning snack break is already used).
 
 ## Design System Portal (`/ui` — Storybook 9)
 

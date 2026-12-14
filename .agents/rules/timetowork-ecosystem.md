@@ -14,8 +14,8 @@ Web/PWA application for **personal working-hours tracking** (multi-user ready vi
 | Domain | Scope | Backend (`backend/src/modules/`) | Frontend (`frontend/src/`) |
 |---|---|---|---|
 | **Health & Foundation** | Platform | `health/` (`GET /api/health`), `shared/` | `components/ui/`, `components/layout/AppShell.tsx`, `locales/`, `contexts/I18nContext.tsx`, `services/healthService.ts` |
-| **Work Tracking** | Core | `sessions/` (WorkSession CRUD, one-click punch, chronological validation) | `pages/DashboardPage.tsx`, `services/sessionService.ts` |
-| **Additional Time Off** | Core | `time-off/` (TimeOffEntry CRUD, overlap & period validation) | `components/work/TimeOffBar.tsx`, `services/sessionService.ts` |
+| **Work Tracking** | Core | `sessions/` (WorkSession CRUD, one-click punch, chronological validation), `snack-breaks/` (SnackBreakEntry start/stop/edit/delete, period allowance) | `pages/DashboardPage.tsx`, `components/work/{LiveTimerCard,WorkTimelineCard,DailySummaryCard,SnackBreakModal}.tsx`, `services/sessionService.ts` |
+| **Additional Time Off** | Core | `time-off/` (TimeOffEntry CRUD, overlap & period validation, snack-delay linkage), `audit/` (`AuditLog` repository) | `components/work/{TimeOffBar,SnackBreakModal}.tsx`, `services/sessionService.ts` |
 | **Work Schedule** | Core | `schedules/` (WorkSchedule config, continuous/split, min lunch duration, expected finish) | `pages/SchedulePage.tsx`, `services/scheduleService.ts` |
 | **Reports** | Core | `reports/` (Morning, lunch, afternoon, total, expected vs actual difference) | `pages/ReportsPage.tsx`, `services/reportService.ts`, `utils/htmlReportGenerator.ts` |
 | **Authentication** | Platform | `auth/` (Email/password, bcryptjs, HttpOnly session cookie, password reset, `requireAuth`, `requireAdmin`, rate limiting), `shared/email/` (`SmtpEmailSender`) | `pages/auth/`, `contexts/AuthContext.tsx`, `router/` |

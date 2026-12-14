@@ -1,6 +1,16 @@
+import { SnackPeriod } from '@prisma/client';
 import { prisma } from '../../shared/database/prisma';
 import type { ChronologicalEvents } from '../../shared/utils/workTimeRules';
 import type { WorkSessionWithTimeOffs } from './sessions.types';
+
+const SESSION_RELATIONS_INCLUDE = {
+  timeOffs: {
+    orderBy: { startTime: 'asc' },
+  },
+  snackBreaks: {
+    orderBy: { startTime: 'asc' },
+  },
+} as const;
 
 export interface SaveWorkSessionData extends ChronologicalEvents {
   notes: string | null;
@@ -28,6 +38,7 @@ export interface IWorkSessionRepository {
     userId: string,
     clearedEvents: ChronologicalEvents,
     clearTimeOffs: boolean,
+    clearAfternoonSnack?: boolean,
   ): Promise<WorkSessionWithTimeOffs>;
 }
 
@@ -38,11 +49,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
   ): Promise<WorkSessionWithTimeOffs | null> {
     return prisma.workSession.findUnique({
       where: { userId_workDate: { userId, workDate } },
-      include: {
-        timeOffs: {
-          orderBy: { startTime: 'asc' },
-        },
-      },
+      include: SESSION_RELATIONS_INCLUDE,
     });
   }
 
@@ -58,11 +65,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         startTime: { not: null },
         endTime: { not: null },
       },
-      include: {
-        timeOffs: {
-          orderBy: { startTime: 'asc' },
-        },
-      },
+      include: SESSION_RELATIONS_INCLUDE,
       orderBy: { workDate: 'asc' },
     });
   }
@@ -77,11 +80,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         userId,
         workDate: { gte: startDate, lte: endDate },
       },
-      include: {
-        timeOffs: {
-          orderBy: { startTime: 'asc' },
-        },
-      },
+      include: SESSION_RELATIONS_INCLUDE,
       orderBy: { workDate: 'asc' },
     });
   }
@@ -99,11 +98,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         ...data,
       },
       update: data,
-      include: {
-        timeOffs: {
-          orderBy: { startTime: 'asc' },
-        },
-      },
+      include: SESSION_RELATIONS_INCLUDE,
     });
   }
 
@@ -112,22 +107,51 @@ export class WorkSessionRepository implements IWorkSessionRepository {
     userId: string,
     clearedEvents: ChronologicalEvents,
     clearTimeOffs: boolean,
+    clearAfternoonSnack?: boolean,
   ): Promise<WorkSessionWithTimeOffs> {
+    const shouldClearAfternoonSnack = clearAfternoonSnack ?? clearedEvents.returnTime === null;
+
     return prisma.$transaction(async tx => {
       if (clearTimeOffs) {
         await tx.timeOffEntry.deleteMany({
           where: { workSessionId: sessionId, userId },
         });
+        await tx.snackBreakEntry.deleteMany({
+          where: { workSessionId: sessionId, userId },
+        });
+      } else if (shouldClearAfternoonSnack) {
+        const afternoonSnacks = await tx.snackBreakEntry.findMany({
+          where: {
+            workSessionId: sessionId,
+            userId,
+            period: SnackPeriod.AFTERNOON,
+          },
+          select: { id: true },
+        });
+
+        if (afternoonSnacks.length > 0) {
+          const snackIds = afternoonSnacks.map(snack => snack.id);
+
+          await tx.timeOffEntry.deleteMany({
+            where: {
+              workSessionId: sessionId,
+              userId,
+              snackBreakEntryId: { in: snackIds },
+            },
+          });
+          await tx.snackBreakEntry.deleteMany({
+            where: {
+              id: { in: snackIds },
+              userId,
+            },
+          });
+        }
       }
 
       return tx.workSession.update({
         where: { id: sessionId, userId },
         data: clearedEvents,
-        include: {
-          timeOffs: {
-            orderBy: { startTime: 'asc' },
-          },
-        },
+        include: SESSION_RELATIONS_INCLUDE,
       });
     });
   }

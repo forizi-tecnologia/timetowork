@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { createAdminRouter } from './modules/admin/admin.routes';
 import type { IAdminRepository } from './modules/admin/admin.repository';
 import type { IErrorLogRepository } from './modules/admin/errorLog.repository';
+import type { IAuditLogRepository } from './modules/audit/audit.repository';
 import { AuthRepository, type IAuthRepository } from './modules/auth/auth.repository';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createHealthRouter } from './modules/health/health.routes';
@@ -14,6 +15,11 @@ import { createScheduleRouter } from './modules/schedules/schedules.routes';
 import type { IWorkScheduleRepository } from './modules/schedules/schedules.repository';
 import { createSessionsRouter } from './modules/sessions/sessions.routes';
 import type { IWorkSessionRepository } from './modules/sessions/sessions.repository';
+import {
+  createSessionSnackBreaksRouter,
+  createSnackBreaksRouter,
+} from './modules/snack-breaks/snack-breaks.routes';
+import type { ISnackBreakRepository } from './modules/snack-breaks/snack-breaks.repository';
 import {
   createSessionTimeOffRouter,
   createTimeOffRouter,
@@ -33,9 +39,11 @@ export interface AppDependencies {
   authRepository?: IAuthRepository;
   adminRepository?: IAdminRepository;
   errorLogRepository?: IErrorLogRepository;
+  auditLogRepository?: IAuditLogRepository;
   emailSender?: IEmailSender;
   scheduleRepository?: IWorkScheduleRepository;
   sessionRepository?: IWorkSessionRepository;
+  snackBreakRepository?: ISnackBreakRepository;
   timeOffRepository?: ITimeOffRepository;
   resolveTestUserId?: () => Promise<string>;
   resolveTestUserRules?: () => Promise<number>;
@@ -73,9 +81,23 @@ export function createApp(deps: AppDependencies = {}): Express {
 
   app.use('/api/schedule', requireAuth, createScheduleRouter(deps.scheduleRepository));
   app.use(
+    '/api/sessions/:workDate/snack-breaks',
+    requireAuth,
+    createSessionSnackBreaksRouter(
+      deps.snackBreakRepository,
+      deps.sessionRepository,
+      deps.scheduleRepository,
+      deps.auditLogRepository,
+    ),
+  );
+  app.use(
     '/api/sessions/:workDate/time-off',
     requireAuth,
-    createSessionTimeOffRouter(deps.timeOffRepository, deps.sessionRepository),
+    createSessionTimeOffRouter(
+      deps.timeOffRepository,
+      deps.sessionRepository,
+      deps.auditLogRepository,
+    ),
   );
   app.use(
     '/api/sessions',
@@ -83,9 +105,23 @@ export function createApp(deps: AppDependencies = {}): Express {
     createSessionsRouter(deps.sessionRepository, deps.scheduleRepository),
   );
   app.use(
+    '/api/snack-breaks',
+    requireAuth,
+    createSnackBreaksRouter(
+      deps.snackBreakRepository,
+      deps.sessionRepository,
+      deps.scheduleRepository,
+      deps.auditLogRepository,
+    ),
+  );
+  app.use(
     '/api/time-off',
     requireAuth,
-    createTimeOffRouter(deps.timeOffRepository, deps.sessionRepository),
+    createTimeOffRouter(
+      deps.timeOffRepository,
+      deps.sessionRepository,
+      deps.auditLogRepository,
+    ),
   );
   app.use(
     '/api/reports',

@@ -5,6 +5,7 @@ import {
   parseWorkDate,
   validateTimeOffBounds,
 } from '../../shared/utils/workTimeRules';
+import { AuditLogRepository, type IAuditLogRepository } from '../audit/audit.repository';
 import type { IWorkSessionRepository } from '../sessions/sessions.repository';
 import { toTimeOffEntryDto, type TimeOffEntryDto } from '../sessions/sessions.types';
 import type { ITimeOffRepository } from './time-off.repository';
@@ -14,7 +15,10 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function normalizeReason(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
+  if (raw === undefined || raw === null) return null;
+
+  if (typeof raw !== 'string')
+    throw new ValidationError('Time off reason must be text.', 'TIME_OFF_INVALID_REASON');
 
   const trimmed = raw.trim();
 
@@ -33,6 +37,7 @@ export class TimeOffService {
   constructor(
     private readonly timeOffRepository: ITimeOffRepository,
     private readonly sessionRepository: IWorkSessionRepository,
+    private readonly auditLogRepository: IAuditLogRepository = new AuditLogRepository(),
   ) {}
 
   async create(
@@ -112,6 +117,17 @@ export class TimeOffService {
       reason,
     });
 
+    if (existing.snackBreakEntryId) {
+      await this.auditLogRepository.create({
+        userId,
+        entityType: 'TIME_OFF',
+        entityId: existing.id,
+        action: 'UPDATE',
+        beforeData: { ...toTimeOffEntryDto(existing) },
+        afterData: { ...toTimeOffEntryDto(updated) },
+      });
+    }
+
     return toTimeOffEntryDto(updated);
   }
 
@@ -125,5 +141,16 @@ export class TimeOffService {
       throw new NotFoundError('Time off entry not found.', 'TIME_OFF_NOT_FOUND');
 
     await this.timeOffRepository.deleteById(existing.id);
+
+    if (existing.snackBreakEntryId) {
+      await this.auditLogRepository.create({
+        userId,
+        entityType: 'TIME_OFF',
+        entityId: existing.id,
+        action: 'DELETE',
+        beforeData: { ...toTimeOffEntryDto(existing) },
+        afterData: null,
+      });
+    }
   }
 }

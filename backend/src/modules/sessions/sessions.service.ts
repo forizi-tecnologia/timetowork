@@ -218,6 +218,7 @@ export class WorkSessionService {
       userId,
       clearedEvents,
       rawEventKey === 'start',
+      rawEventKey === 'lunch' || rawEventKey === 'return',
     );
 
     return toWorkSessionDto(updated);

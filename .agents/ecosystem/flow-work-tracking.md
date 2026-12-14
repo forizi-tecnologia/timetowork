@@ -51,3 +51,15 @@ Validation checks applied on creation and manual editing (only comparing events 
 - **Manual entry / edit**: Allows setting or correcting any timestamp for a workday; validates all chronological constraints and time-off boundaries before persisting.
 - **Localization & Error Codes**: All UI labels, validation messages, and backend `SESSION_*` error codes render in `en-US` and `pt-BR` via `I18nContext`.
 - **Feedback**: `"Time entry saved."` / `"Work session updated."` (and localized equivalents in `pt-BR`).
+
+## Snack Break Routine (`SnackBreakEntry`)
+
+- **Periods & Schedule Allowance**:
+  - Each `WorkSession` supports period-scoped paid snack breaks (`MORNING` before `lunchTime`, `AFTERNOON` when `returnTime` is registered and `endTime` is null).
+  - Controlled by `WorkSchedule.snackBreakMode` (`TWO_PERIODS`: max 1 `MORNING` + 1 `AFTERNOON`; `SINGLE_PERIOD`: max 1 per workday across either period) and `WorkSchedule.snackBreakMinutes` (default `15`, `0..120`).
+  - Only one active (`endTime === null`) snack break can run at a time.
+- **Persistent Countdown & Date Anchoring**: `POST /api/sessions/:workDate/snack-breaks/start` anchors timestamps to the selected `workDate` (both on frontend for non-today dates and on backend via schedule timezone) and stores `startTime` in PostgreSQL (`SnackBreakEntry`), allowing the UI countdown (`MM:SS`) to run across modal minimization and page reloads until `POST /api/sessions/:workDate/snack-breaks/:id/stop`. Manually selected non-today dashboard dates also persist across refreshes (`ttw_selected_work_date`) until returned to today.
+- **Period Boundaries, Reclassification & Clearing**:
+  - Snack breaks cannot start before the active period start, cannot overlap existing `TimeOffEntry` intervals, and must stay within their period bounds (`startTime..lunchTime` for `MORNING`, `returnTime..endTime` for `AFTERNOON`, raising `SNACK_AFTER_WORK_START`, `SNACK_MORNING_BEFORE_LUNCH`, `SNACK_AFTERNOON_AFTER_RETURN`, or `SNACK_BEFORE_WORK_END`).
+  - Editing a snack break via `PATCH /api/snack-breaks/:id` automatically reclassifies its `period` (`MORNING` <-> `AFTERNOON`) when moved into a free period window, and opening the snack modal notifies via floating toast when the morning allowance is already used (`morning_used`).
+  - Clearing `WorkSession` events cascades cleanly: clearing `Return` or `Lunch` clears afternoon/lunch and snack entries in affected scope (`DELETE` on `WorkSession` cascades to `SnackBreakEntry`).

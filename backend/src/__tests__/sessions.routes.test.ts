@@ -72,6 +72,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       endTime: null,
       notes: null,
       timeOffs: [],
+      snackBreaks: [],
     });
   });
 
@@ -240,6 +241,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
         endTime: null,
       },
       false,
+      true,
     );
     expect(res.body.returnTime).toBeNull();
     expect(res.body.endTime).toBeNull();
@@ -280,6 +282,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
           id: ENTRY_ID,
           workSessionId: SESSION_ID,
           userId: USER_ID,
+          snackBreakEntryId: null,
           startTime: new Date('2026-12-09T17:00:00.000Z'),
           endTime: new Date('2026-12-09T17:30:00.000Z'),
           reason: 'Old',
@@ -522,6 +525,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
           id: ENTRY_ID,
           workSessionId: SESSION_ID,
           userId: USER_ID,
+          snackBreakEntryId: null,
           startTime: new Date('2026-12-08T17:00:00.000Z'),
           endTime: new Date('2026-12-08T17:15:00.000Z'),
           reason: null,

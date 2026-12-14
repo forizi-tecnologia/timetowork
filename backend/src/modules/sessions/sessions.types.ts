@@ -1,9 +1,18 @@
-import type { TimeOffEntry, WorkSession } from '@prisma/client';
+import type { SnackBreakEntry, SnackPeriod, TimeOffEntry, WorkSession } from '@prisma/client';
 import { formatWorkDate } from '../../shared/utils/workTimeRules';
+
+export interface SnackBreakEntryDto {
+  id: string;
+  workSessionId: string;
+  period: SnackPeriod;
+  startTime: string;
+  endTime: string | null;
+}
 
 export interface TimeOffEntryDto {
   id: string;
   workSessionId: string;
+  snackBreakEntryId?: string | null;
   startTime: string;
   endTime: string;
   reason: string | null;
@@ -18,6 +27,7 @@ export interface WorkSessionDto {
   endTime: string | null;
   notes: string | null;
   timeOffs: TimeOffEntryDto[];
+  snackBreaks: SnackBreakEntryDto[];
 }
 
 export interface UpsertWorkSessionRequest {
@@ -38,12 +48,26 @@ export interface WorkBalanceDto {
   owedMinutes: number;
 }
 
-export type WorkSessionWithTimeOffs = WorkSession & { timeOffs: TimeOffEntry[] };
+export type WorkSessionWithTimeOffs = WorkSession & {
+  timeOffs: TimeOffEntry[];
+  snackBreaks?: SnackBreakEntry[];
+};
+
+export function toSnackBreakEntryDto(entry: SnackBreakEntry): SnackBreakEntryDto {
+  return {
+    id: entry.id,
+    workSessionId: entry.workSessionId,
+    period: entry.period,
+    startTime: entry.startTime.toISOString(),
+    endTime: entry.endTime ? entry.endTime.toISOString() : null,
+  };
+}
 
 export function toTimeOffEntryDto(entry: TimeOffEntry): TimeOffEntryDto {
   return {
     id: entry.id,
     workSessionId: entry.workSessionId,
+    snackBreakEntryId: entry.snackBreakEntryId ?? null,
     startTime: entry.startTime.toISOString(),
     endTime: entry.endTime.toISOString(),
     reason: entry.reason,
@@ -60,6 +84,7 @@ export function toWorkSessionDto(session: WorkSessionWithTimeOffs): WorkSessionD
     endTime: session.endTime ? session.endTime.toISOString() : null,
     notes: session.notes,
     timeOffs: session.timeOffs.map(toTimeOffEntryDto),
+    snackBreaks: (session.snackBreaks ?? []).map(toSnackBreakEntryDto),
   };
 }
 
@@ -73,5 +98,6 @@ export function emptyWorkSessionDto(workDate: string): WorkSessionDto {
     endTime: null,
     notes: null,
     timeOffs: [],
+    snackBreaks: [],
   };
 }
