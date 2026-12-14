@@ -89,13 +89,17 @@ describe('LandingPage', () => {
       screen.getByRole('heading', { name: 'Know your exact finish time every workday.' }),
     ).toBeInTheDocument();
 
-    expect(screen.getByText('08:30')).toBeInTheDocument();
-    expect(screen.getByText('12:00')).toBeInTheDocument();
+    expect(screen.getByText('09:00')).toBeInTheDocument();
     expect(screen.getByText('13:00')).toBeInTheDocument();
+    expect(screen.getByText('14:00')).toBeInTheDocument();
     expect(screen.getByText('--:--')).toBeInTheDocument();
-    expect(screen.getByText('17:45')).toBeInTheDocument();
-    expect(screen.getByText('04h 30m')).toBeInTheDocument();
+    expect(screen.getByText('18:15')).toBeInTheDocument();
+    expect(screen.getByText('07h 00m')).toBeInTheDocument();
+    expect(screen.getByText('04h 15m')).toBeInTheDocument();
     expect(screen.getByText('08h 00m')).toBeInTheDocument();
+    expect(screen.getByText('+01h 24m')).toBeInTheDocument();
+    expect(screen.getByText('15m · within limit')).toBeInTheDocument();
+    expect(screen.getByText('15m · 2 periods')).toBeInTheDocument();
     expect(screen.getAllByText('0m')).toHaveLength(2);
     expect(screen.getByText('1 entry · 15m')).toBeInTheDocument();
     expect(screen.getByText('Quick errand')).toBeInTheDocument();
@@ -106,7 +110,7 @@ describe('LandingPage', () => {
     expect(screen.getByText('Sat')).toBeInTheDocument();
 
     expect(
-      screen.getByText('Arrived 15 minutes late or took a 15-minute break?'),
+      screen.getByText('Arrived 15 minutes late or went 3 minutes over your snack break?'),
     ).toBeInTheDocument();
 
     const companyLink = screen.getByRole('link', { name: 'Forizi' });
@@ -130,12 +134,12 @@ describe('LandingPage', () => {
     const user = userEvent.setup();
     renderLanding(null);
 
-    expect(screen.getByText('17:45')).toBeInTheDocument();
+    expect(screen.getByText('18:15')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Switch to 12h format' }));
 
-    expect(screen.getByText('05:45 PM')).toBeInTheDocument();
-    expect(screen.getByText('08:30 AM')).toBeInTheDocument();
+    expect(screen.getByText('06:15 PM')).toBeInTheDocument();
+    expect(screen.getByText('09:00 AM')).toBeInTheDocument();
   });
 
   it('should translate landing copy when toggling language to PT-BR', async () => {

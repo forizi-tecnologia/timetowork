@@ -91,8 +91,12 @@ export default defineConfig({
     serveStorybookUiPlugin(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false,
       includeAssets: ['favicon.png', 'logo.png', 'icon-192.png', 'icon-512.png'],
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         navigateFallbackDenylist: [/^\/ui/, /^\/api/],
       },
       manifest: {

@@ -66,27 +66,31 @@ export const enUS: TranslationSchema = {
       badge: 'Personal working-hours control',
       title: 'Know your exact finish time every workday.',
       subtitle:
-        'Register Start, Lunch, Return, End, and additional time off in one click or manually. Time to Work automatically calculates your expected finishing time, lunch rules, and daily or monthly balance.',
+        'Register Start, Lunch, Return, End, snack breaks, and additional time off in one click or manually. Time to Work calculates your live progress, expected finish, smart auto-end, and monthly reports.',
       primaryCta: 'Get started free',
       secondaryCta: 'See how it works',
       authenticatedCta: 'Go to Time Tracking',
       highlights: [
-        'One-click or manual time entries',
-        'Real-time expected finish calculation',
-        'Automatic overtime & owed balance',
+        'Live progress ring & 4-step timeline',
+        'Configurable snack break & time-off tracking',
+        'Smart auto-end & exportable HTML reports',
       ],
     },
     mockups: {
       sectionTitle: 'Built for calm, accurate daily tracking',
       sectionSubtitle:
-        'Everything you need to track your workday without spreadsheets or mental math.',
+        'A clean workspace with live timer progress, connected milestones, snack countdowns, and monthly balance.',
       timeline: {
-        title: '4-Step Timeline & Live Expected Finish',
+        title: 'Live Progress Ring & Connected 4-Step Timeline',
         description:
-          'Log Start, Lunch, Return, and End in seconds. Once you return from lunch, your expected finish time updates immediately.',
-        workdayLabel: 'Time Tracking',
+          'Watch worked hours fill your daily ring in real time, punch events along the connected timeline, and see your expected finish immediately after lunch.',
+        workdayLabel: 'Connected Timeline',
+        timerTitle: 'Worked Today',
+        targetLabel: 'Target: 08h 00m',
+        quickPunchLabel: 'Register End',
+        autoEndBadge: 'Smart Auto-End active',
         expectedFinishLabel: 'Expected finish:',
-        expectedFinishValue: '17:45',
+        expectedFinishValue: '18:15',
         startLabel: 'Start',
         lunchLabel: 'Lunch',
         returnLabel: 'Return',
@@ -94,9 +98,11 @@ export const enUS: TranslationSchema = {
         pendingValue: '--:--',
       },
       summary: {
-        title: 'Additional Time Off & Daily Summary',
+        title: 'Snack Breaks, Time Off & Monthly Balance',
         description:
-          'Track midday breaks or appointments and see morning, lunch, afternoon, net worked hours, and monthly balance side by side.',
+          'Run a persistent snack countdown (deducting only minutes beyond your allowance), log mid-day errands, and track daily + monthly totals side by side.',
+        snackTitle: 'Snack Break',
+        snackBadge: '15m · within limit',
         timeOffTitle: 'Time Off',
         timeOffBadge: '1 entry · 15m',
         timeOffReason: 'Quick errand',
@@ -104,21 +110,27 @@ export const enUS: TranslationSchema = {
         morningLabel: 'Morning',
         lunchLabel: 'Lunch',
         afternoonLabel: 'Afternoon',
+        snackLabel: 'Snack break',
         timeOffLabel: 'Time off',
         workedLabel: 'Worked',
         extraLabel: 'Extra',
         owedLabel: 'Owed',
         monthlyBalanceTitle: 'Nov 2026',
         monthlyDays: '12 days',
+        monthlyExtraValue: '+01h 24m',
       },
       schedule: {
-        title: 'Smart Schedule & Tolerance Rules',
+        title: 'Smart Schedule, Snack Rules & Tolerances',
         description:
-          'Configure your working days, minimum lunch break, and overtime or owed tolerance thresholds to match your routine.',
+          'Set your expected shift hours once — daily target calculates automatically alongside minimum lunch, snack allowance, and tolerance thresholds.',
+        expectedShiftLabel: 'Expected shift',
+        expectedShiftValue: '09:00 – 13:00 · 14:00 – 18:00',
         workdayLabel: 'Daily target',
         workdayValue: '8h (480m)',
         minLunchLabel: 'Min lunch break',
         minLunchValue: '1h (60m)',
+        snackRuleLabel: 'Snack break',
+        snackRuleValue: '15m · 2 periods',
         toleranceLabel: 'Daily tolerance',
         toleranceValue: '±12m',
         workingDaysLabel: 'Working days',
@@ -129,38 +141,38 @@ export const enUS: TranslationSchema = {
       sectionSubtitle: 'Start tracking in under a minute with three simple habits.',
       steps: [
         {
-          title: '1. Configure your schedule once',
+          title: '1. Configure your shift once',
           description:
-            'Set your timezone, working days, daily minutes, minimum lunch break, and tolerance thresholds.',
+            'Set your timezone, working days, expected shift times (daily target auto-computes), minimum lunch, snack allowance, and tolerances.',
         },
         {
-          title: '2. Punch events in one click',
+          title: '2. Track events & snack breaks live',
           description:
-            'Tap Start, Lunch, Return, and End as your day unfolds — or type any timestamp manually whenever needed.',
+            'Punch Start, Lunch, Return, and End in one click or use the snack countdown — if you forget to clock out, Smart Auto-End keeps prior days accurate.',
         },
         {
-          title: '3. Stay on top of your balance',
+          title: '3. Review & export your reports',
           description:
-            'See your exact finishing time before you wrap up and review daily and monthly overtime or owed hours at a glance.',
+            'Check live expected finish, inspect daily and monthly extra/owed balance, and export standalone interactive HTML reports anytime.',
         },
       ],
-      scenarioTitle: 'Arrived 15 minutes late or took a 15-minute break?',
+      scenarioTitle: 'Arrived 15 minutes late or went 3 minutes over your snack break?',
       scenarioDescription:
-        'Time to Work recalculates your expected finish automatically, accounting for minimum lunch duration and any logged time off.',
+        'Time to Work recalculates your expected finish automatically and deducts only the excess beyond your snack allowance.',
     },
     benefits: {
       sectionTitle: 'Designed around privacy and clarity',
       sectionSubtitle: 'Focused personal software with zero clutter and strict account isolation.',
       items: [
         {
-          title: 'Chronological & lunch protection',
+          title: 'Chronological, lunch & snack rules',
           description:
-            'Prevents out-of-order entries, enforces your minimum lunch duration, and checks time-off overlaps automatically.',
+            'Prevents out-of-order entries, enforces minimum lunch duration, checks time-off overlaps, and audits snack delay edits.',
         },
         {
-          title: '12h / 24h & dark / light themes',
+          title: 'Instant PWA updates, 12h/24h & themes',
           description:
-            'Switch effortlessly between 24-hour or 12-hour formats, dark Obsidian or light mode, and Portuguese or English.',
+            'Switch between 24h or 12h formats, dark Obsidian or light mode, and Portuguese or English with automatic app updates.',
         },
         {
           title: 'Your records stay yours',

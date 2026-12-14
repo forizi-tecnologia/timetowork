@@ -66,27 +66,31 @@ export const ptBR: TranslationSchema = {
       badge: 'Controle pessoal de horas trabalhadas',
       title: 'Saiba exatamente a que horas você termina o expediente.',
       subtitle:
-        'Registre Início, Almoço, Retorno, Saída e ausências adicionais com um clique ou manualmente. O Time to Work calcula na hora sua previsão de saída, regras de almoço e saldo diário e mensal.',
+        'Registre Início, Almoço, Retorno, Saída, pausas para lanche e ausências adicionais com um clique ou manualmente. O Time to Work calcula seu progresso ao vivo, previsão de saída, fechamento inteligente e relatórios mensais.',
       primaryCta: 'Começar gratuitamente',
       secondaryCta: 'Ver como funciona',
       authenticatedCta: 'Ir para Registro de Ponto',
       highlights: [
-        'Marcação em um clique ou manual',
-        'Previsão de saída em tempo real',
-        'Horas extras e atrasos automáticos',
+        'Anel de progresso ao vivo e linha em 4 etapas',
+        'Intervalo de lanche e ausências configuráveis',
+        'Fechamento inteligente e relatórios em HTML',
       ],
     },
     mockups: {
       sectionTitle: 'Feito para acompanhar seu dia com tranquilidade',
       sectionSubtitle:
-        'Tudo o que você precisa para controlar sua jornada sem planilhas nem contas de cabeça.',
+        'Um painel limpo com progresso ao vivo, linha do tempo conectada, contagem do lanche e saldo mensal.',
       timeline: {
-        title: 'Linha do Dia em 4 Etapas + Previsão de Saída',
+        title: 'Anel de Progresso ao Vivo + Linha do Dia Conectada',
         description:
-          'Registre Início, Almoço, Retorno e Saída em segundos. Ao voltar do almoço, sua previsão de término é atualizada na hora.',
-        workdayLabel: 'Registro de Ponto',
+          'Acompanhe o preenchimento da meta diária em tempo real, registre marcos na linha conectada e veja a previsão de saída logo após o almoço.',
+        workdayLabel: 'Linha do Dia',
+        timerTitle: 'Trabalhado Hoje',
+        targetLabel: 'Meta: 08h 00m',
+        quickPunchLabel: 'Registrar Saída',
+        autoEndBadge: 'Auto-End inteligente ativo',
         expectedFinishLabel: 'Previsão de saída:',
-        expectedFinishValue: '17:45',
+        expectedFinishValue: '18:15',
         startLabel: 'Início',
         lunchLabel: 'Almoço',
         returnLabel: 'Retorno',
@@ -94,9 +98,11 @@ export const ptBR: TranslationSchema = {
         pendingValue: '--:--',
       },
       summary: {
-        title: 'Ausências Adicionais e Resumo do Dia',
+        title: 'Lanche, Ausências e Saldo Mensal',
         description:
-          'Lance saídas rápidas durante o expediente e acompanhe manhã, almoço, tarde, horas trabalhadas e saldo do mês lado a lado.',
+          'Use o cronômetro persistente de lanche (descontando apenas o excedente), lance saídas rápidas e acompanhe o resumo do dia e do mês.',
+        snackTitle: 'Lanche',
+        snackBadge: '15m · no limite',
         timeOffTitle: 'Ausências',
         timeOffBadge: '1 registro · 15m',
         timeOffReason: 'Saída rápida',
@@ -104,21 +110,27 @@ export const ptBR: TranslationSchema = {
         morningLabel: 'Manhã',
         lunchLabel: 'Almoço',
         afternoonLabel: 'Tarde',
+        snackLabel: 'Lanche',
         timeOffLabel: 'Ausências',
         workedLabel: 'Trabalhado',
         extraLabel: 'Hora extra',
         owedLabel: 'Atraso',
         monthlyBalanceTitle: 'Nov 2026',
         monthlyDays: '12 dias',
+        monthlyExtraValue: '+01h 24m',
       },
       schedule: {
-        title: 'Jornada Inteligente e Regras de Tolerância',
+        title: 'Jornada Inteligente, Lanche e Tolerâncias',
         description:
-          'Personalize seus dias úteis, duração mínima de almoço e tolerância de hora extra ou atraso conforme a sua rotina.',
+          'Informe seus horários esperados uma única vez — a meta diária é calculada automaticamente junto com almoço mínimo, lanche e tolerâncias.',
+        expectedShiftLabel: 'Expediente esperado',
+        expectedShiftValue: '09:00 – 13:00 · 14:00 – 18:00',
         workdayLabel: 'Meta diária',
         workdayValue: '8h (480m)',
         minLunchLabel: 'Almoço mínimo',
         minLunchValue: '1h (60m)',
+        snackRuleLabel: 'Lanche',
+        snackRuleValue: '15m · 2 períodos',
         toleranceLabel: 'Tolerância diária',
         toleranceValue: '±12m',
         workingDaysLabel: 'Dias úteis',
@@ -129,38 +141,38 @@ export const ptBR: TranslationSchema = {
       sectionSubtitle: 'Comece a controlar suas horas em menos de um minuto com três passos simples.',
       steps: [
         {
-          title: '1. Configure sua jornada uma vez',
+          title: '1. Configure seus horários uma vez',
           description:
-            'Defina fuso horário, dias úteis, minutos diários esperados, almoço mínimo e limites de tolerância.',
+            'Defina fuso horário, dias úteis, horários do expediente (a meta diária calcula sozinha), almoço mínimo, lanche e tolerâncias.',
         },
         {
-          title: '2. Bata o ponto com um clique',
+          title: '2. Registre pontos e lanches ao vivo',
           description:
-            'Marque Início, Almoço, Retorno e Saída ao longo do dia — ou informe qualquer horário manualmente quando precisar.',
+            'Marque Início, Almoço, Retorno e Saída em um clique ou inicie o cronômetro de lanche — se esquecer a saída, o Auto-End protege seus dias anteriores.',
         },
         {
-          title: '3. Acompanhe seu saldo com clareza',
+          title: '3. Acompanhe e exporte relatórios',
           description:
-            'Veja a hora exata prevista para encerrar o expediente e consulte horas extras ou atrasos do dia e do mês.',
+            'Veja a previsão exata de saída, confira horas extras ou devidas do dia e do mês e exporte relatórios interativos em HTML.',
         },
       ],
-      scenarioTitle: 'Chegou 15 minutos atrasado ou fez uma pausa de 15 minutos?',
+      scenarioTitle: 'Chegou 15 minutos atrasado ou passou 3 minutos no intervalo de lanche?',
       scenarioDescription:
-        'O Time to Work recalcula sua previsão de saída automaticamente, respeitando o almoço mínimo e todas as ausências registradas.',
+        'O Time to Work recalcula sua previsão de saída automaticamente e desconta apenas os minutos excedentes da tolerância do lanche.',
     },
     benefits: {
       sectionTitle: 'Pensado para privacidade e precisão',
       sectionSubtitle: 'Software pessoal objetivo, sem distrações e com isolamento rigoroso por usuário.',
       items: [
         {
-          title: 'Validação cronológica e de almoço',
+          title: 'Regras cronológicas, almoço e lanche',
           description:
-            'Impede horários fora de ordem, respeita o tempo mínimo de almoço configurado e evita sobreposição de ausências.',
+            'Impede horários fora de ordem, respeita o almoço mínimo, evita sobreposições e audita ajustes de atraso no lanche.',
         },
         {
-          title: 'Formatos 24h/12h e temas claro/escuro',
+          title: 'Atualização automática, 24h/12h e temas',
           description:
-            'Alterne facilmente entre exibição 24h ou 12h, tema escuro Obsidian ou claro, e Português ou Inglês.',
+            'Alterne entre exibição 24h ou 12h, tema escuro Obsidian ou claro e Português ou Inglês com atualização instantânea do PWA.',
         },
         {
           title: 'Seus registros são seus',

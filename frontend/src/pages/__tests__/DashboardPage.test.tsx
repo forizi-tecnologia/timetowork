@@ -888,7 +888,10 @@ describe('DashboardPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('13:00')).toBeInTheDocument();
+      expect(sessionService.reconcileAutoEnd).toHaveBeenCalled();
     });
+
+    await act(async () => {});
 
     act(() => {
       window.dispatchEvent(new Event('pagehide'));
