@@ -30,6 +30,7 @@ Structured 5-stage workflow to finalize a feature or fix branch cleanly.
 - Invoke `dba` (read-only) when changes touch `backend/prisma/`, repositories, or database queries.
 - Run both specialists in parallel when both apply.
 - Verify `.agents/ecosystem/flow-*.md` and `.agents/rules/timetowork-ecosystem.md` match the actual code.
+- Evaluate whether UI/layout/feature changes affect the public showcase (`frontend/src/pages/LandingPage.tsx`, `frontend/src/components/landing/LandingMockups.tsx`, `frontend/src/locales/` landing copy, and `LandingPage.test.tsx`); update them whenever new user-facing layouts or core capabilities are introduced.
 - Run builds: `pnpm --dir frontend run build && pnpm --dir frontend run lint` and `pnpm --dir backend run build`.
 
 ## Stage 4 — Remediate, Sync Docs & Commit

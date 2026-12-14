@@ -30,6 +30,13 @@ All shared UI controls live in `src/components/ui/` and are exported from `src/c
 - `TimeOffBar` (`src/components/work/TimeOffBar.tsx`): Compact bar housing the `"Start snack"` / live `"Snack · MM:SS"` trigger pill, quick time-off timer, expandable manual time-off entry form, and recorded interruptions list with edit/delete actions.
 - `SnackBreakModal` (`src/components/work/SnackBreakModal.tsx`): Built on `Modal`, presenting a simplified layout focused on a large centered countdown (`MM:SS`) and Start/Stop controls (continuing across minimize/reload and switching to rose/danger styling when exceeded), disabled-state explanations, and inline edit + delete confirmation for recorded breaks (with floating notification warning when morning snack break is already used).
 - `AutoEndBanner` (`src/components/work/AutoEndBanner.tsx`): Fixed top dashboard notification banner shown when prior workdays were automatically closed (`autoEnded && !autoEndConfirmedAt`), offering **Confirm** and direct **Edit** (without unlocking historical dates).
+- `LandingMockups` (`src/components/landing/LandingMockups.tsx`): Interactive public showcase mirroring the live progress ring, connected 4-step timeline, snack break + time off + monthly balance cards, and simplified schedule/snack rules (`24h`/`12h` toggle + `pt-BR`/`en-US`).
+
+## PWA Auto-Update & Cache Strategy (`vite.config.ts`, `nginx.conf`, `pwaRegistration.ts`)
+
+- `vite-plugin-pwa` uses `registerType: 'autoUpdate'` with explicit Workbox `skipWaiting: true`, `clientsClaim: true`, and `cleanupOutdatedCaches: true`.
+- `src/utils/pwaRegistration.ts` (`setupPwaAutoUpdate` called in `src/main.tsx`) polls `registration.update()` periodically (`5m`) and on window focus / `visibilitychange` (`>= 30s` throttle), and reloads once on `controllerchange` when an older SW controller was already active.
+- `frontend/nginx.conf` serves `/index.html`, `/sw.js`, `/registerSW.js`, `/workbox-*.js`, and `/manifest.webmanifest` with `Cache-Control: no-cache, no-store, must-revalidate`, while hashed `/assets/` are cached `immutable` (`max-age=31536000`).
 
 ## Design System Portal (`/ui` — Storybook 9)
 
