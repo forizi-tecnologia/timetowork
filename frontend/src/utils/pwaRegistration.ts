@@ -2,15 +2,11 @@ export interface PwaRegistrationHandle {
   update: () => Promise<unknown>;
 }
 
-export interface RegisterSwOptions {
-  immediate?: boolean;
-  onRegisteredSW?: (swUrl: string, registration: PwaRegistrationHandle | undefined) => void;
-}
-
-export type RegisterSwFn = (options?: RegisterSwOptions) => unknown;
+export type RegisterSwFn = () => Promise<PwaRegistrationHandle | undefined>;
 
 const UPDATE_CHECK_INTERVAL_MS = 5 * 60_000;
 const FOCUS_THROTTLE_MS = 30_000;
+const SW_URL = '/sw.js';
 
 async function runUpdateCheck(registration: PwaRegistrationHandle): Promise<void> {
   try {
@@ -21,7 +17,7 @@ async function runUpdateCheck(registration: PwaRegistrationHandle): Promise<void
 }
 
 export function setupPwaAutoUpdate(
-  registerSw: RegisterSwFn,
+  registerSw: RegisterSwFn = () => navigator.serviceWorker.register(SW_URL, { scope: '/' }),
   onReload: () => void = () => window.location.reload(),
 ): () => void {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator))
@@ -32,6 +28,7 @@ export function setupPwaAutoUpdate(
   let activeRegistration: PwaRegistrationHandle | undefined;
   let lastUpdateCheckAt = 0;
   let reloading = false;
+  let disposed = false;
   let intervalId: number | undefined;
 
   const checkForUpdate = (): void => {
@@ -60,26 +57,32 @@ export function setupPwaAutoUpdate(
     onReload();
   };
 
-  registerSw({
-    immediate: true,
-    onRegisteredSW(_swUrl, registration) {
+  async function initRegistration(): Promise<void> {
+    try {
+      const registration = await registerSw();
+
+      if (disposed || !registration) return;
+
       activeRegistration = registration;
-
-      if (!registration) return;
-
       lastUpdateCheckAt = Date.now();
       intervalId = window.setInterval(() => {
         lastUpdateCheckAt = Date.now();
         void runUpdateCheck(registration);
       }, UPDATE_CHECK_INTERVAL_MS);
-    },
-  });
+    } catch {
+      // Ignore registration failures in unsupported or offline environments
+    }
+  }
+
+  void initRegistration();
 
   document.addEventListener('visibilitychange', handleVisibilityChange);
   window.addEventListener('focus', handleFocus);
   serviceWorker.addEventListener('controllerchange', handleControllerChange);
 
   return () => {
+    disposed = true;
+
     if (intervalId !== undefined) window.clearInterval(intervalId);
 
     document.removeEventListener('visibilitychange', handleVisibilityChange);

@@ -16,7 +16,7 @@ describe('setupPwaAutoUpdate', () => {
     });
   });
 
-  it('should check for service worker updates on interval and tab focus, and reload once on controllerchange', () => {
+  it('should check for service worker updates on interval and tab focus, and reload once on controllerchange', async () => {
     const listeners = new Map<string, EventListener>();
     const updateMock = vi.fn().mockResolvedValue(undefined);
     const reloadMock = vi.fn();
@@ -35,12 +35,9 @@ describe('setupPwaAutoUpdate', () => {
     });
 
     const registration: PwaRegistrationHandle = { update: updateMock };
-    const cleanup = setupPwaAutoUpdate(
-      options => {
-        options?.onRegisteredSW?.('/sw.js', registration);
-      },
-      reloadMock,
-    );
+    const cleanup = setupPwaAutoUpdate(async () => registration, reloadMock);
+
+    await Promise.resolve();
 
     vi.advanceTimersByTime(5 * 60_000);
     expect(updateMock).toHaveBeenCalledTimes(1);
@@ -59,7 +56,7 @@ describe('setupPwaAutoUpdate', () => {
     cleanup();
   });
 
-  it('should not reload on initial service worker installation when no controller existed', () => {
+  it('should not reload on initial service worker installation when no controller existed', async () => {
     const listeners = new Map<string, EventListener>();
     const reloadMock = vi.fn();
 
@@ -74,14 +71,16 @@ describe('setupPwaAutoUpdate', () => {
       },
     });
 
-    const cleanup = setupPwaAutoUpdate(() => {}, reloadMock);
+    const cleanup = setupPwaAutoUpdate(async () => undefined, reloadMock);
+    await Promise.resolve();
+
     listeners.get('controllerchange')?.(new Event('controllerchange'));
 
     expect(reloadMock).not.toHaveBeenCalled();
     cleanup();
   });
 
-  it('should swallow offline or transient rejection errors from registration.update()', async () => {
+  it('should swallow offline or transient rejection errors from registration and update()', async () => {
     const updateMock = vi.fn().mockRejectedValue(new Error('Network offline'));
 
     Object.defineProperty(navigator, 'serviceWorker', {
@@ -93,17 +92,19 @@ describe('setupPwaAutoUpdate', () => {
       },
     });
 
-    const cleanup = setupPwaAutoUpdate(
-      options => {
-        options?.onRegisteredSW?.('/sw.js', { update: updateMock });
-      },
-      vi.fn(),
-    );
+    const cleanup = setupPwaAutoUpdate(async () => ({ update: updateMock }), vi.fn());
+    await Promise.resolve();
 
     vi.advanceTimersByTime(5 * 60_000);
     await Promise.resolve();
 
     expect(updateMock).toHaveBeenCalledTimes(1);
     cleanup();
+
+    const failedCleanup = setupPwaAutoUpdate(async () => {
+      throw new Error('Registration unavailable');
+    }, vi.fn());
+    await Promise.resolve();
+    failedCleanup();
   });
 });
