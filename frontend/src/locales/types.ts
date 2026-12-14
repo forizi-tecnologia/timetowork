@@ -46,6 +46,12 @@ export interface TranslationSchema {
     or: string;
     dismissNotification: string;
     closeModal: string;
+    today: string;
+    previousMonth: string;
+    nextMonth: string;
+    previousYear: string;
+    nextYear: string;
+    selectMonthYear: string;
   };
   nav: {
     primaryLabel: string;
@@ -306,6 +312,28 @@ export interface TranslationSchema {
     loadingMessage: string;
     loadErrorTitle: string;
     loadErrorFallback: string;
+    timer: {
+      title: string;
+      workedLabel: string;
+      targetLabel: string;
+      completedBadge: string;
+      lockedBadge: string;
+      punchAction: {
+        start: string;
+        lunch: string;
+        return: string;
+        end: string;
+      };
+      manualButton: string;
+      manualAriaLabel: string;
+    };
+    timeline: {
+      title: string;
+      subtitle: string;
+      statusRecorded: string;
+      statusNext: string;
+      statusPending: string;
+    };
     steps: {
       start: string;
       lunch: string;
@@ -373,17 +401,100 @@ export interface TranslationSchema {
       saveErrorFallback: string;
       updateErrorFallback: string;
     };
+    snackBreak: {
+      modalTitle: string;
+      triggerButton: string;
+      activePillPrefix: string;
+      allowanceLabel: string;
+      allowanceValue: string;
+      modeTwoPeriods: string;
+      modeSinglePeriod: string;
+      currentPeriodLabel: string;
+      periods: {
+        MORNING: string;
+        AFTERNOON: string;
+      };
+      startButton: string;
+      stopButton: string;
+      minimizeButton: string;
+      remainingLabel: string;
+      exceededLabel: string;
+      exceededWarning: string;
+      startedAt: string;
+      backgroundHint: string;
+      delayReason: string;
+      recordedTitle: string;
+      emptyList: string;
+      editButton: string;
+      deleteButton: string;
+      editAriaLabel: string;
+      deleteAriaLabel: string;
+      startTimeLabel: string;
+      endTimeLabel: string;
+      saveButton: string;
+      cancelButton: string;
+      confirmDeletePrompt: string;
+      confirmDeleteButton: string;
+      disabledReasons: {
+        locked: string;
+        zero_allowance: string;
+        workday_not_started: string;
+        workday_ended: string;
+        on_lunch: string;
+        morning_used: string;
+        limit_reached: string;
+      };
+      validation: {
+        startRequired: string;
+        endRequired: string;
+        invalidFormat: string;
+        startBeforeEnd: string;
+      };
+      notifications: {
+        started: string;
+        completed: string;
+        completedWithTimeOff: string;
+        updated: string;
+        removed: string;
+        startErrorTitle: string;
+        stopErrorTitle: string;
+        updateErrorTitle: string;
+        removeErrorTitle: string;
+      };
+    };
     summary: {
       title: string;
       morning: string;
       lunch: string;
       afternoon: string;
+      snackBreak: string;
       timeOff: string;
       worked: string;
       extra: string;
       owed: string;
+      inProgress: string;
+      nonWorkingDayBadge: string;
+      monthlyTitle: string;
       oneDay: string;
       manyDays: string;
+    };
+    autoEnd: {
+      regionAriaLabel: string;
+      bannerMessage: string;
+      subtitle: string;
+      editButton: string;
+      confirmButton: string;
+      editModalTitle: string;
+      returnContext: string;
+      endTimeLabel: string;
+      saveButton: string;
+      cancelButton: string;
+      confirmed: string;
+      updated: string;
+      confirmErrorTitle: string;
+      updateErrorFallback: string;
+      endRequired: string;
+      endAfterReturn: string;
     };
     validation: {
       invalidTime: string;
@@ -414,22 +525,18 @@ export interface TranslationSchema {
     loadErrorFallback: string;
     displayPreferences: {
       title: string;
-      description: string;
+      instantApplyNote: string;
       timeFormatLabel: string;
-      timeFormatHelper: string;
       timeFormat24h: string;
       timeFormat12h: string;
-      themeLabel: string;
-      themeHelper: string;
-      themeDark: string;
-      themeLight: string;
     };
     configuration: {
       title: string;
-      description: string;
       timezoneLabel: string;
-      timezoneHelper: string;
       workingDaysLabel: string;
+      workingDaysCountZero: string;
+      workingDaysCountOne: string;
+      workingDaysCountMany: string;
       weekdays: {
         sun: string;
         mon: string;
@@ -443,27 +550,55 @@ export interface TranslationSchema {
       expectedLunchStartLabel: string;
       expectedLunchEndLabel: string;
       expectedEndLabel: string;
-      expectedDailyMinutesLabel: string;
-      expectedDailyMinutesHelper: string;
       minLunchMinutesLabel: string;
       minLunchMinutesHelper: string;
       minOvertimeMinutesLabel: string;
       minOvertimeMinutesHelper: string;
       minOwedMinutesLabel: string;
       minOwedMinutesHelper: string;
+      cancelButton: string;
       saveButton: string;
+    };
+    expectedTimes: {
+      title: string;
+      computedTargetLabel: string;
+      computedTargetInvalid: string;
+      startSublabel: string;
+      lunchStartSublabel: string;
+      lunchEndSublabel: string;
+      endSublabel: string;
+    };
+    snackBreak: {
+      title: string;
+      description: string;
+      modeLabel: string;
+      modes: {
+        TWO_PERIODS: {
+          label: string;
+          hint: string;
+        };
+        SINGLE_PERIOD: {
+          label: string;
+          hint: string;
+        };
+      };
+      minutesLabel: string;
+      minutesHelper: string;
     };
     validation: {
       workingDaysRequiredTitle: string;
       workingDaysRequiredMessage: string;
-      invalidDailyMinutesTitle: string;
-      invalidDailyMinutesMessage: string;
+      invalidExpectedTimesTitle: string;
+      invalidExpectedTimesOrderMessage: string;
+      invalidExpectedDailyRangeMessage: string;
       invalidMinLunchTitle: string;
       invalidMinLunchMessage: string;
       invalidMinOvertimeTitle: string;
       invalidMinOvertimeMessage: string;
       invalidMinOwedTitle: string;
       invalidMinOwedMessage: string;
+      invalidSnackMinutesTitle: string;
+      invalidSnackMinutesMessage: string;
     };
     notifications: {
       saved: string;
@@ -733,6 +868,36 @@ export interface TranslationSchema {
     TIME_OFF_MORNING_BEFORE_LUNCH: string;
     TIME_OFF_OVERLAPS_EXISTING: string;
     TIME_OFF_REASON_TOO_LONG: string;
+    SNACK_NOT_FOUND: string;
+    SNACK_BREAK_NOT_FOUND: string;
+    SNACK_ALREADY_ACTIVE: string;
+    SNACK_NOT_ACTIVE: string;
+    SNACK_ALREADY_STOPPED: string;
+    SNACK_WORK_START_REQUIRED: string;
+    SNACK_WORK_ENDED: string;
+    SNACK_AFTER_WORK_END: string;
+    SNACK_ON_LUNCH: string;
+    SNACK_DURING_LUNCH: string;
+    SNACK_DISABLED: string;
+    SNACK_LIMIT_REACHED: string;
+    SNACK_SINGLE_PERIOD_LIMIT: string;
+    SNACK_INVALID_PERIOD: string;
+    SNACK_PERIOD_ALREADY_EXISTS: string;
+    SNACK_PERIOD_ALREADY_USED: string;
+    SNACK_OUT_OF_PERIOD_BOUNDS: string;
+    SNACK_INVALID_TIMESTAMP: string;
+    SNACK_INVALID_RANGE: string;
+    SNACK_START_BEFORE_END: string;
+    SNACK_AFTER_WORK_START: string;
+    SNACK_BEFORE_WORK_END: string;
+    SNACK_ACTIVE_BEFORE_WORK_END: string;
+    SNACK_OVERLAPS_LUNCH: string;
+    SNACK_MORNING_BEFORE_LUNCH: string;
+    SNACK_AFTERNOON_AFTER_RETURN: string;
+    SNACK_OVERLAPS_TIME_OFF: string;
+    SNACK_OVERLAP_TIME_OFF: string;
+    SNACK_OVERLAPS_EXISTING: string;
+    SNACK_REASON_TOO_LONG: string;
     SCHEDULE_INVALID_TIMEZONE: string;
     SCHEDULE_INVALID_TYPE: string;
     SCHEDULE_WORKING_DAYS_REQUIRED: string;
@@ -750,6 +915,8 @@ export interface TranslationSchema {
     SCHEDULE_LUNCH_START_BEFORE_END: string;
     SCHEDULE_LUNCH_MIN_DURATION: string;
     SCHEDULE_LUNCH_BEFORE_WORK_END: string;
+    SCHEDULE_INVALID_SNACK_MODE: string;
+    SCHEDULE_INVALID_SNACK_MINUTES: string;
     FORBIDDEN: string;
     ADMIN_FORBIDDEN: string;
     ADMIN_USER_NOT_FOUND: string;

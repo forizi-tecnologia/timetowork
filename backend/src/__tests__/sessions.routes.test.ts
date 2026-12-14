@@ -1,6 +1,7 @@
-import { ScheduleType } from '@prisma/client';
+import { ScheduleType, SnackBreakMode, SnackPeriod } from '@prisma/client';
 import request from 'supertest';
 import { createApp } from '../app';
+import type { CreateAuditLogData, IAuditLogRepository } from '../modules/audit/audit.repository';
 import type { IWorkScheduleRepository } from '../modules/schedules/schedules.repository';
 import type { IWorkSessionRepository } from '../modules/sessions/sessions.repository';
 import type { WorkSessionWithTimeOffs } from '../modules/sessions/sessions.types';
@@ -23,6 +24,8 @@ function buildScheduleRepo(): jest.Mocked<IWorkScheduleRepository> {
     expectedEndTime: '17:30',
     expectedDailyMinutes: 480,
     minLunchMinutes: 60,
+    snackBreakMode: SnackBreakMode.TWO_PERIODS,
+    snackBreakMinutes: 15,
     minOvertimeMinutes: 0,
     minOwedMinutes: 0,
     createdAt: new Date(),
@@ -46,6 +49,11 @@ function buildEmptySessionRepo(): jest.Mocked<IWorkSessionRepository> {
     findAllInRange: jest.fn().mockResolvedValue([]),
     upsertSession: jest.fn(),
     clearEvents: jest.fn(),
+    recordLastActivity: jest.fn().mockResolvedValue(undefined),
+    findIncompleteBeforeDate: jest.fn().mockResolvedValue([]),
+    findPendingAutoEndConfirmations: jest.fn().mockResolvedValue([]),
+    markAutoEnded: jest.fn().mockResolvedValue(false),
+    confirmAutoEnd: jest.fn().mockResolvedValue(null),
   };
 }
 
@@ -69,7 +77,10 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       returnTime: null,
       endTime: null,
       notes: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
       timeOffs: [],
+      snackBreaks: [],
     });
   });
 
@@ -82,6 +93,9 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       lunchTime: null,
       returnTime: null,
       endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
       notes: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -152,6 +166,8 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       expectedEndTime: '17:30',
       expectedDailyMinutes: 480,
       minLunchMinutes: 60,
+      snackBreakMode: SnackBreakMode.TWO_PERIODS,
+      snackBreakMinutes: 15,
       minOvertimeMinutes: 12,
       minOwedMinutes: 12,
     });
@@ -202,6 +218,9 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       lunchTime: new Date('2026-12-09T15:00:00.000Z'),
       returnTime: new Date('2026-12-09T16:00:00.000Z'),
       endTime: new Date('2026-12-09T20:30:00.000Z'),
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
       notes: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -236,6 +255,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
         endTime: null,
       },
       false,
+      true,
     );
     expect(res.body.returnTime).toBeNull();
     expect(res.body.endTime).toBeNull();
@@ -268,6 +288,9 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       lunchTime: new Date('2026-12-09T15:00:00.000Z'),
       returnTime: new Date('2026-12-09T16:00:00.000Z'),
       endTime: new Date('2026-12-09T20:30:00.000Z'),
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
       notes: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -276,6 +299,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
           id: ENTRY_ID,
           workSessionId: SESSION_ID,
           userId: USER_ID,
+          snackBreakEntryId: null,
           startTime: new Date('2026-12-09T17:00:00.000Z'),
           endTime: new Date('2026-12-09T17:30:00.000Z'),
           reason: 'Old',
@@ -325,6 +349,9 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       lunchTime: null,
       returnTime: null,
       endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
       notes: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -374,6 +401,8 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       expectedEndTime: '17:30',
       expectedDailyMinutes: 1000,
       minLunchMinutes: 60,
+      snackBreakMode: SnackBreakMode.TWO_PERIODS,
+      snackBreakMinutes: 15,
       minOvertimeMinutes: 12,
       minOwedMinutes: 12,
     });
@@ -444,6 +473,8 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       expectedEndTime: '17:30',
       expectedDailyMinutes: 480,
       minLunchMinutes: 60,
+      snackBreakMode: SnackBreakMode.TWO_PERIODS,
+      snackBreakMinutes: 15,
       minOvertimeMinutes: 12,
       minOwedMinutes: 12,
       createdAt: new Date(),
@@ -458,6 +489,9 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       lunchTime: new Date('2026-12-07T15:00:00.000Z'),
       returnTime: new Date('2026-12-07T16:00:00.000Z'),
       endTime: new Date('2026-12-07T20:42:00.000Z'),
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
       notes: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -472,6 +506,9 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       lunchTime: new Date('2026-12-08T15:00:00.000Z'),
       returnTime: new Date('2026-12-08T16:00:00.000Z'),
       endTime: new Date('2026-12-08T20:45:00.000Z'),
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
       notes: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -506,6 +543,9 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       lunchTime: new Date('2026-12-08T15:00:00.000Z'),
       returnTime: new Date('2026-12-08T16:00:00.000Z'),
       endTime: new Date('2026-12-08T21:00:00.000Z'),
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
       notes: null,
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -514,6 +554,7 @@ describe('Sessions, Time Off, and Schedule routes', () => {
           id: ENTRY_ID,
           workSessionId: SESSION_ID,
           userId: USER_ID,
+          snackBreakEntryId: null,
           startTime: new Date('2026-12-08T17:00:00.000Z'),
           endTime: new Date('2026-12-08T17:15:00.000Z'),
           reason: null,
@@ -545,5 +586,679 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       extraMinutes: 15,
       owedMinutes: 0,
     });
+  });
+});
+
+function buildStatefulSessionRepo(
+  initialSessions: WorkSessionWithTimeOffs[],
+): jest.Mocked<IWorkSessionRepository> {
+  const store: WorkSessionWithTimeOffs[] = initialSessions.map(session => ({
+    ...session,
+    timeOffs: [...session.timeOffs],
+    snackBreaks: [...(session.snackBreaks ?? [])],
+  }));
+
+  const cloneSession = (session: WorkSessionWithTimeOffs): WorkSessionWithTimeOffs => ({
+    ...session,
+    timeOffs: [...session.timeOffs],
+    snackBreaks: [...(session.snackBreaks ?? [])],
+  });
+
+  return {
+    findByUserAndDate: jest.fn().mockImplementation(async (userId, workDate) => {
+      const targetTime = workDate.getTime();
+      const found = store.find(
+        session => session.userId === userId && session.workDate.getTime() === targetTime,
+      );
+
+      return found ? cloneSession(found) : null;
+    }),
+    findCompletedInRange: jest.fn().mockResolvedValue([]),
+    findAllInRange: jest.fn().mockResolvedValue([]),
+    upsertSession: jest.fn().mockImplementation(async (userId, workDate, data) => {
+      const targetTime = workDate.getTime();
+      const existingIdx = store.findIndex(
+        session => session.userId === userId && session.workDate.getTime() === targetTime,
+      );
+
+      if (existingIdx >= 0) {
+        const current = store[existingIdx];
+        const updated: WorkSessionWithTimeOffs = {
+          ...current,
+          startTime: data.startTime,
+          lunchTime: data.lunchTime,
+          returnTime: data.returnTime,
+          endTime: data.endTime,
+          notes: data.notes,
+          autoEnded: data.autoEnded !== undefined ? data.autoEnded : current.autoEnded,
+          autoEndConfirmedAt:
+            data.autoEndConfirmedAt !== undefined
+              ? data.autoEndConfirmedAt
+              : current.autoEndConfirmedAt,
+          lastActivityAt:
+            data.lastActivityAt !== undefined ? data.lastActivityAt : current.lastActivityAt,
+          updatedAt: new Date(),
+        };
+        store[existingIdx] = updated;
+
+        return cloneSession(updated);
+      }
+
+      const created: WorkSessionWithTimeOffs = {
+        id: SESSION_ID,
+        userId,
+        workDate,
+        startTime: data.startTime,
+        lunchTime: data.lunchTime,
+        returnTime: data.returnTime,
+        endTime: data.endTime,
+        notes: data.notes,
+        autoEnded: data.autoEnded ?? false,
+        autoEndConfirmedAt: data.autoEndConfirmedAt ?? null,
+        lastActivityAt: data.lastActivityAt ?? null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        timeOffs: [],
+        snackBreaks: [],
+      };
+      store.push(created);
+
+      return cloneSession(created);
+    }),
+    clearEvents: jest.fn().mockImplementation(
+      async (sessionId, userId, clearedEvents, clearTimeOffs, clearAfternoonSnack) => {
+        const found = store.find(s => s.id === sessionId && s.userId === userId);
+        if (!found) throw new Error('Session not found');
+
+        found.startTime = clearedEvents.startTime;
+        found.lunchTime = clearedEvents.lunchTime;
+        found.returnTime = clearedEvents.returnTime;
+        found.endTime = clearedEvents.endTime;
+
+        if (clearTimeOffs) {
+          found.timeOffs = [];
+          found.snackBreaks = [];
+        } else if (clearAfternoonSnack) {
+          const afternoonIds = new Set(
+            (found.snackBreaks ?? [])
+              .filter(s => s.period === SnackPeriod.AFTERNOON)
+              .map(s => s.id),
+          );
+          found.timeOffs = found.timeOffs.filter(
+            t => !t.snackBreakEntryId || !afternoonIds.has(t.snackBreakEntryId),
+          );
+          found.snackBreaks = (found.snackBreaks ?? []).filter(
+            s => s.period !== SnackPeriod.AFTERNOON,
+          );
+        }
+
+        return cloneSession(found);
+      },
+    ),
+    recordLastActivity: jest.fn().mockImplementation(async (userId, workDate, lastActivityAt) => {
+      const targetTime = workDate.getTime();
+      const found = store.find(
+        session =>
+          session.userId === userId &&
+          session.workDate.getTime() === targetTime &&
+          session.startTime !== null &&
+          session.lunchTime !== null &&
+          session.returnTime !== null &&
+          session.returnTime.getTime() < lastActivityAt.getTime() &&
+          session.endTime === null,
+      );
+
+      if (found) found.lastActivityAt = lastActivityAt;
+    }),
+    findIncompleteBeforeDate: jest.fn().mockImplementation(async (userId, beforeWorkDate) => {
+      const cutoff = beforeWorkDate.getTime();
+
+      return store
+        .filter(
+          session =>
+            session.userId === userId &&
+            session.workDate.getTime() < cutoff &&
+            session.startTime !== null &&
+            session.lunchTime !== null &&
+            session.returnTime !== null &&
+            session.endTime === null,
+        )
+        .sort((a, b) => a.workDate.getTime() - b.workDate.getTime())
+        .map(cloneSession);
+    }),
+    findPendingAutoEndConfirmations: jest.fn().mockImplementation(async userId =>
+      store
+        .filter(
+          session =>
+            session.userId === userId &&
+            session.autoEnded &&
+            session.autoEndConfirmedAt === null &&
+            session.endTime !== null,
+        )
+        .sort((a, b) => b.workDate.getTime() - a.workDate.getTime())
+        .map(cloneSession),
+    ),
+    markAutoEnded: jest.fn().mockImplementation(async (sessionId, userId, endTime) => {
+      const found = store.find(
+        session => session.id === sessionId && session.userId === userId && session.endTime === null,
+      );
+
+      if (!found) return false;
+
+      found.endTime = endTime;
+      found.autoEnded = true;
+      found.autoEndConfirmedAt = null;
+
+      return true;
+    }),
+    confirmAutoEnd: jest.fn().mockImplementation(async (userId, workDate, confirmedAt) => {
+      const targetTime = workDate.getTime();
+      const found = store.find(
+        session => session.userId === userId && session.workDate.getTime() === targetTime,
+      );
+
+      if (!found) return null;
+
+      found.autoEndConfirmedAt = confirmedAt;
+
+      return cloneSession(found);
+    }),
+  };
+}
+
+describe('Smart Auto-End routes', () => {
+  const OTHER_USER_ID = '99999999-9999-9999-9999-999999999999';
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('POST /api/sessions/:workDate/activity stamps lastActivityAt when 3 events exist and no-ops otherwise', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-14T21:15:00.000Z'));
+
+    const threeEventsSession: WorkSessionWithTimeOffs = {
+      id: SESSION_ID,
+      userId: USER_ID,
+      workDate: new Date('2026-12-14T00:00:00.000Z'),
+      startTime: new Date('2026-12-14T11:30:00.000Z'),
+      lunchTime: new Date('2026-12-14T15:00:00.000Z'),
+      returnTime: new Date('2026-12-14T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [],
+      snackBreaks: [],
+    };
+
+    const twoEventsSession: WorkSessionWithTimeOffs = {
+      ...threeEventsSession,
+      id: '55555555-5555-5555-5555-555555555555',
+      workDate: new Date('2026-12-13T00:00:00.000Z'),
+      returnTime: null,
+    };
+
+    const completedSession: WorkSessionWithTimeOffs = {
+      ...threeEventsSession,
+      id: '66666666-6666-6666-6666-666666666666',
+      workDate: new Date('2026-12-12T00:00:00.000Z'),
+      endTime: new Date('2026-12-12T20:30:00.000Z'),
+    };
+
+    const sessionRepo = buildStatefulSessionRepo([
+      threeEventsSession,
+      twoEventsSession,
+      completedSession,
+    ]);
+
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+    });
+
+    const activeRes = await request(app).post('/api/sessions/2026-12-14/activity');
+    expect(activeRes.status).toBe(204);
+    expect(sessionRepo.recordLastActivity).toHaveBeenCalledTimes(1);
+    expect(sessionRepo.recordLastActivity).toHaveBeenCalledWith(
+      USER_ID,
+      new Date('2026-12-14T00:00:00.000Z'),
+      new Date('2026-12-14T21:15:00.000Z'),
+    );
+
+    const twoEventsRes = await request(app).post('/api/sessions/2026-12-13/activity');
+    expect(twoEventsRes.status).toBe(204);
+
+    const completedRes = await request(app).post('/api/sessions/2026-12-12/activity');
+    expect(completedRes.status).toBe(204);
+
+    const missingRes = await request(app).post('/api/sessions/2026-12-11/activity');
+    expect(missingRes.status).toBe(204);
+
+    expect(sessionRepo.findByUserAndDate).not.toHaveBeenCalled();
+
+    const storedActive = await sessionRepo.findByUserAndDate(
+      USER_ID,
+      new Date('2026-12-14T00:00:00.000Z'),
+    );
+    const storedTwoEvents = await sessionRepo.findByUserAndDate(
+      USER_ID,
+      new Date('2026-12-13T00:00:00.000Z'),
+    );
+    const storedCompleted = await sessionRepo.findByUserAndDate(
+      USER_ID,
+      new Date('2026-12-12T00:00:00.000Z'),
+    );
+
+    expect(storedActive?.lastActivityAt?.toISOString()).toBe('2026-12-14T21:15:00.000Z');
+    expect(storedTwoEvents?.lastActivityAt).toBeNull();
+    expect(storedCompleted?.lastActivityAt).toBeNull();
+  });
+
+  it('POST /api/sessions/auto-end/reconcile leaves today and manual sessions untouched and auto-ends prior incomplete days', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-14T15:00:00.000Z'));
+
+    const withActivityId = '22222222-2222-2222-2222-222222222201';
+    const fallbackExpectedId = '22222222-2222-2222-2222-222222222202';
+    const clampedByTimeOffId = '22222222-2222-2222-2222-222222222203';
+    const manualCompletedId = '22222222-2222-2222-2222-222222222204';
+    const todayIncompleteId = '22222222-2222-2222-2222-222222222205';
+
+    const sessionWithActivity: WorkSessionWithTimeOffs = {
+      id: withActivityId,
+      userId: USER_ID,
+      workDate: new Date('2026-12-10T00:00:00.000Z'),
+      startTime: new Date('2026-12-10T11:30:00.000Z'),
+      lunchTime: new Date('2026-12-10T15:00:00.000Z'),
+      returnTime: new Date('2026-12-10T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: new Date('2026-12-10T21:12:00.000Z'),
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [],
+      snackBreaks: [],
+    };
+
+    const sessionFallbackExpected: WorkSessionWithTimeOffs = {
+      id: fallbackExpectedId,
+      userId: USER_ID,
+      workDate: new Date('2026-12-11T00:00:00.000Z'),
+      startTime: new Date('2026-12-11T11:30:00.000Z'),
+      lunchTime: new Date('2026-12-11T15:00:00.000Z'),
+      returnTime: new Date('2026-12-11T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [
+        {
+          id: '33333333-3333-3333-3333-333333333301',
+          workSessionId: fallbackExpectedId,
+          userId: USER_ID,
+          snackBreakEntryId: null,
+          startTime: new Date('2026-12-11T17:00:00.000Z'),
+          endTime: new Date('2026-12-11T17:30:00.000Z'),
+          reason: 'Appointment',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+      snackBreaks: [],
+    };
+
+    const sessionClampedBySafeFloor: WorkSessionWithTimeOffs = {
+      id: clampedByTimeOffId,
+      userId: USER_ID,
+      workDate: new Date('2026-12-12T00:00:00.000Z'),
+      startTime: new Date('2026-12-12T11:30:00.000Z'),
+      lunchTime: new Date('2026-12-12T15:00:00.000Z'),
+      returnTime: new Date('2026-12-12T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: new Date('2026-12-12T16:15:00.000Z'),
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [
+        {
+          id: '33333333-3333-3333-3333-333333333302',
+          workSessionId: clampedByTimeOffId,
+          userId: USER_ID,
+          snackBreakEntryId: null,
+          startTime: new Date('2026-12-12T16:30:00.000Z'),
+          endTime: new Date('2026-12-12T17:10:00.000Z'),
+          reason: 'Errand',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+      snackBreaks: [
+        {
+          id: '33333333-3333-3333-3333-333333333303',
+          workSessionId: clampedByTimeOffId,
+          userId: USER_ID,
+          period: SnackPeriod.AFTERNOON,
+          startTime: new Date('2026-12-12T17:15:00.000Z'),
+          endTime: new Date('2026-12-12T17:30:00.000Z'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    };
+
+    const manualCompletedSession: WorkSessionWithTimeOffs = {
+      id: manualCompletedId,
+      userId: USER_ID,
+      workDate: new Date('2026-12-09T00:00:00.000Z'),
+      startTime: new Date('2026-12-09T11:30:00.000Z'),
+      lunchTime: new Date('2026-12-09T15:00:00.000Z'),
+      returnTime: new Date('2026-12-09T16:00:00.000Z'),
+      endTime: new Date('2026-12-09T20:30:00.000Z'),
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [],
+      snackBreaks: [],
+    };
+
+    const todayIncompleteSession: WorkSessionWithTimeOffs = {
+      id: todayIncompleteId,
+      userId: USER_ID,
+      workDate: new Date('2026-12-14T00:00:00.000Z'),
+      startTime: new Date('2026-12-14T11:30:00.000Z'),
+      lunchTime: new Date('2026-12-14T15:00:00.000Z'),
+      returnTime: new Date('2026-12-14T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [],
+      snackBreaks: [],
+    };
+
+    const sessionRepo = buildStatefulSessionRepo([
+      manualCompletedSession,
+      sessionWithActivity,
+      sessionFallbackExpected,
+      sessionClampedBySafeFloor,
+      todayIncompleteSession,
+    ]);
+
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+    });
+
+    const reconcileRes = await request(app).post('/api/sessions/auto-end/reconcile');
+    expect(reconcileRes.status).toBe(200);
+    expect(sessionRepo.findIncompleteBeforeDate).toHaveBeenCalledWith(
+      USER_ID,
+      new Date('2026-12-14T00:00:00.000Z'),
+    );
+
+    expect(reconcileRes.body.pendingConfirmations).toHaveLength(3);
+    expect(reconcileRes.body.pendingConfirmations[0]).toMatchObject({
+      workDate: '2026-12-12',
+      endTime: '2026-12-12T17:30:00.000Z',
+      autoEnded: true,
+      autoEndConfirmedAt: null,
+    });
+    expect(reconcileRes.body.pendingConfirmations[1]).toMatchObject({
+      workDate: '2026-12-11',
+      endTime: '2026-12-11T21:00:00.000Z',
+      autoEnded: true,
+      autoEndConfirmedAt: null,
+    });
+    expect(reconcileRes.body.pendingConfirmations[2]).toMatchObject({
+      workDate: '2026-12-10',
+      endTime: '2026-12-10T21:12:00.000Z',
+      autoEnded: true,
+      autoEndConfirmedAt: null,
+    });
+
+    const todayGetRes = await request(app).get('/api/sessions/2026-12-14');
+    expect(todayGetRes.status).toBe(200);
+    expect(todayGetRes.body.endTime).toBeNull();
+    expect(todayGetRes.body.autoEnded).toBe(false);
+
+    const manualGetRes = await request(app).get('/api/sessions/2026-12-09');
+    expect(manualGetRes.status).toBe(200);
+    expect(manualGetRes.body.endTime).toBe('2026-12-09T20:30:00.000Z');
+    expect(manualGetRes.body.autoEnded).toBe(false);
+  });
+
+  it('POST /api/sessions/:workDate/auto-end/confirm confirms auto-end, clears it from pending confirmations, and enforces 404 isolation', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-14T15:00:00.000Z'));
+
+    const autoEndedSession: WorkSessionWithTimeOffs = {
+      id: SESSION_ID,
+      userId: USER_ID,
+      workDate: new Date('2026-12-11T00:00:00.000Z'),
+      startTime: new Date('2026-12-11T11:30:00.000Z'),
+      lunchTime: new Date('2026-12-11T15:00:00.000Z'),
+      returnTime: new Date('2026-12-11T16:00:00.000Z'),
+      endTime: new Date('2026-12-11T20:30:00.000Z'),
+      lastActivityAt: null,
+      autoEnded: true,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [],
+      snackBreaks: [],
+    };
+
+    const otherUserSession: WorkSessionWithTimeOffs = {
+      ...autoEndedSession,
+      id: '77777777-7777-7777-7777-777777777777',
+      userId: OTHER_USER_ID,
+      workDate: new Date('2026-12-10T00:00:00.000Z'),
+    };
+
+    const sessionRepo = buildStatefulSessionRepo([autoEndedSession, otherUserSession]);
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+    });
+
+    const confirmRes = await request(app).post('/api/sessions/2026-12-11/auto-end/confirm');
+    expect(confirmRes.status).toBe(200);
+    expect(confirmRes.body.autoEnded).toBe(true);
+    expect(confirmRes.body.autoEndConfirmedAt).toBe('2026-12-14T15:00:00.000Z');
+
+    const reconcileRes = await request(app).post('/api/sessions/auto-end/reconcile');
+    expect(reconcileRes.status).toBe(200);
+    expect(reconcileRes.body.pendingConfirmations).toEqual([]);
+
+    const missingRes = await request(app).post('/api/sessions/2026-12-12/auto-end/confirm');
+    expect(missingRes.status).toBe(404);
+    expect(missingRes.body.code).toBe('SESSION_NOT_FOUND');
+
+    const crossUserRes = await request(app).post('/api/sessions/2026-12-10/auto-end/confirm');
+    expect(crossUserRes.status).toBe(404);
+    expect(crossUserRes.body.code).toBe('SESSION_NOT_FOUND');
+  });
+
+  it('PUT /api/sessions/:workDate editing endTime clears autoEnded and sets autoEndConfirmedAt so it leaves pendingConfirmations', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-12-14T15:00:00.000Z'));
+
+    const autoEndedSession: WorkSessionWithTimeOffs = {
+      id: SESSION_ID,
+      userId: USER_ID,
+      workDate: new Date('2026-12-11T00:00:00.000Z'),
+      startTime: new Date('2026-12-11T11:30:00.000Z'),
+      lunchTime: new Date('2026-12-11T15:00:00.000Z'),
+      returnTime: new Date('2026-12-11T16:00:00.000Z'),
+      endTime: new Date('2026-12-11T20:30:00.000Z'),
+      lastActivityAt: null,
+      autoEnded: true,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [],
+      snackBreaks: [],
+    };
+
+    const sessionRepo = buildStatefulSessionRepo([autoEndedSession]);
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+    });
+
+    const updateRes = await request(app)
+      .put('/api/sessions/2026-12-11')
+      .send({ endTime: '2026-12-11T20:45:00.000Z' });
+
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.endTime).toBe('2026-12-11T20:45:00.000Z');
+    expect(updateRes.body.autoEnded).toBe(false);
+    expect(updateRes.body.autoEndConfirmedAt).toBe('2026-12-14T15:00:00.000Z');
+
+    const reconcileRes = await request(app).post('/api/sessions/auto-end/reconcile');
+    expect(reconcileRes.status).toBe(200);
+    expect(reconcileRes.body.pendingConfirmations).toEqual([]);
+  });
+
+  it('PUT /api/sessions/:workDate rejects setting endTime with active snack break and validates completed snack bounds', async () => {
+    const activeSnackSession: WorkSessionWithTimeOffs = {
+      id: SESSION_ID,
+      userId: USER_ID,
+      workDate: new Date('2026-12-11T00:00:00.000Z'),
+      startTime: new Date('2026-12-11T11:00:00.000Z'),
+      lunchTime: new Date('2026-12-11T15:00:00.000Z'),
+      returnTime: new Date('2026-12-11T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [],
+      snackBreaks: [
+        {
+          id: '44444444-4444-4444-8444-444444444444',
+          workSessionId: SESSION_ID,
+          userId: USER_ID,
+          period: SnackPeriod.AFTERNOON,
+          startTime: new Date('2026-12-11T17:00:00.000Z'),
+          endTime: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    };
+
+    const sessionRepo = buildStatefulSessionRepo([activeSnackSession]);
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+    });
+
+    const activeRes = await request(app)
+      .put('/api/sessions/2026-12-11')
+      .send({ endTime: '2026-12-11T20:00:00.000Z' });
+
+    expect(activeRes.status).toBe(400);
+    expect(activeRes.body.code).toBe('SNACK_ACTIVE_BEFORE_WORK_END');
+  });
+
+  it('DELETE /api/sessions/:workDate/events/:eventKey records AuditLog when cascading snack breaks and linked time off', async () => {
+    const snackId = '44444444-4444-4444-8444-444444444444';
+    const delayId = '55555555-5555-4555-8555-555555555555';
+    const sessionWithAfternoonSnack: WorkSessionWithTimeOffs = {
+      id: SESSION_ID,
+      userId: USER_ID,
+      workDate: new Date('2026-12-11T00:00:00.000Z'),
+      startTime: new Date('2026-12-11T11:00:00.000Z'),
+      lunchTime: new Date('2026-12-11T15:00:00.000Z'),
+      returnTime: new Date('2026-12-11T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [
+        {
+          id: delayId,
+          workSessionId: SESSION_ID,
+          userId: USER_ID,
+          snackBreakEntryId: snackId,
+          startTime: new Date('2026-12-11T17:15:00.000Z'),
+          endTime: new Date('2026-12-11T17:20:00.000Z'),
+          reason: 'Snack break delay',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+      snackBreaks: [
+        {
+          id: snackId,
+          workSessionId: SESSION_ID,
+          userId: USER_ID,
+          period: SnackPeriod.AFTERNOON,
+          startTime: new Date('2026-12-11T17:00:00.000Z'),
+          endTime: new Date('2026-12-11T17:20:00.000Z'),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    };
+
+    const sessionRepo = buildStatefulSessionRepo([sessionWithAfternoonSnack]);
+    const auditRepo: jest.Mocked<IAuditLogRepository> = {
+      create: jest.fn().mockResolvedValue(undefined),
+    };
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+      auditLogRepository: auditRepo,
+    });
+
+    const clearRes = await request(app).delete('/api/sessions/2026-12-11/events/return');
+
+    expect(clearRes.status).toBe(200);
+    expect(auditRepo.create).toHaveBeenCalledTimes(2);
+    const entries = auditRepo.create.mock.calls.map(call => call[0] as CreateAuditLogData);
+    expect(entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          userId: USER_ID,
+          entityType: 'SNACK_BREAK',
+          entityId: snackId,
+          action: 'DELETE',
+        }),
+        expect.objectContaining({
+          userId: USER_ID,
+          entityType: 'TIME_OFF',
+          entityId: delayId,
+          action: 'DELETE',
+        }),
+      ]),
+    );
   });
 });

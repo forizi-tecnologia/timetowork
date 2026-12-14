@@ -1,9 +1,18 @@
-import type { TimeOffEntry, WorkSession } from '@prisma/client';
+import type { SnackBreakEntry, SnackPeriod, TimeOffEntry, WorkSession } from '@prisma/client';
 import { formatWorkDate } from '../../shared/utils/workTimeRules';
+
+export interface SnackBreakEntryDto {
+  id: string;
+  workSessionId: string;
+  period: SnackPeriod;
+  startTime: string;
+  endTime: string | null;
+}
 
 export interface TimeOffEntryDto {
   id: string;
   workSessionId: string;
+  snackBreakEntryId?: string | null;
   startTime: string;
   endTime: string;
   reason: string | null;
@@ -17,7 +26,14 @@ export interface WorkSessionDto {
   returnTime: string | null;
   endTime: string | null;
   notes: string | null;
+  autoEnded: boolean;
+  autoEndConfirmedAt: string | null;
   timeOffs: TimeOffEntryDto[];
+  snackBreaks: SnackBreakEntryDto[];
+}
+
+export interface AutoEndReconcileResponse {
+  pendingConfirmations: WorkSessionDto[];
 }
 
 export interface UpsertWorkSessionRequest {
@@ -38,12 +54,26 @@ export interface WorkBalanceDto {
   owedMinutes: number;
 }
 
-export type WorkSessionWithTimeOffs = WorkSession & { timeOffs: TimeOffEntry[] };
+export type WorkSessionWithTimeOffs = WorkSession & {
+  timeOffs: TimeOffEntry[];
+  snackBreaks?: SnackBreakEntry[];
+};
+
+export function toSnackBreakEntryDto(entry: SnackBreakEntry): SnackBreakEntryDto {
+  return {
+    id: entry.id,
+    workSessionId: entry.workSessionId,
+    period: entry.period,
+    startTime: entry.startTime.toISOString(),
+    endTime: entry.endTime ? entry.endTime.toISOString() : null,
+  };
+}
 
 export function toTimeOffEntryDto(entry: TimeOffEntry): TimeOffEntryDto {
   return {
     id: entry.id,
     workSessionId: entry.workSessionId,
+    snackBreakEntryId: entry.snackBreakEntryId ?? null,
     startTime: entry.startTime.toISOString(),
     endTime: entry.endTime.toISOString(),
     reason: entry.reason,
@@ -59,7 +89,10 @@ export function toWorkSessionDto(session: WorkSessionWithTimeOffs): WorkSessionD
     returnTime: session.returnTime ? session.returnTime.toISOString() : null,
     endTime: session.endTime ? session.endTime.toISOString() : null,
     notes: session.notes,
+    autoEnded: session.autoEnded,
+    autoEndConfirmedAt: session.autoEndConfirmedAt ? session.autoEndConfirmedAt.toISOString() : null,
     timeOffs: session.timeOffs.map(toTimeOffEntryDto),
+    snackBreaks: (session.snackBreaks ?? []).map(toSnackBreakEntryDto),
   };
 }
 
@@ -72,6 +105,9 @@ export function emptyWorkSessionDto(workDate: string): WorkSessionDto {
     returnTime: null,
     endTime: null,
     notes: null,
+    autoEnded: false,
+    autoEndConfirmedAt: null,
     timeOffs: [],
+    snackBreaks: [],
   };
 }

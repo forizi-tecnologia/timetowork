@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronUp,
+  Coffee,
   PauseCircle,
   Pencil,
   Play,
@@ -42,6 +43,10 @@ export interface TimeOffBarProps {
   onSubmitManual: (event: FormEvent) => void;
   onEditEntry: (entry: LocalTimeOffEntry) => void;
   onRemoveEntry: (id: string) => void;
+  snackActive?: boolean;
+  snackCountdown?: string | null;
+  snackExceeded?: boolean;
+  onOpenSnackModal?: () => void;
 }
 
 const EMPTY_DURATION_LABEL = '--';
@@ -67,6 +72,10 @@ export function TimeOffBar({
   onSubmitManual,
   onEditEntry,
   onRemoveEntry,
+  snackActive = false,
+  snackCountdown = null,
+  snackExceeded = false,
+  onOpenSnackModal,
 }: TimeOffBarProps) {
   const { t } = useI18n();
   const timerVariant = activeTimer ? 'danger' : 'primary';
@@ -93,7 +102,29 @@ export function TimeOffBar({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenSnackModal && (
+            <Button
+              variant={snackActive && snackExceeded ? 'danger' : 'secondary'}
+              size="sm"
+              onClick={onOpenSnackModal}
+              className={
+                snackActive && !snackExceeded
+                  ? 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25'
+                  : ''
+              }
+            >
+              <Coffee className="h-3.5 w-3.5" aria-hidden="true" />
+              {snackActive && snackCountdown ? (
+                <span className="tabular-nums">
+                  {t.dashboard.snackBreak.activePillPrefix} · {snackCountdown}
+                </span>
+              ) : (
+                <span>{t.dashboard.snackBreak.triggerButton}</span>
+              )}
+            </Button>
+          )}
+
           <Button
             variant={timerVariant}
             size="sm"
@@ -119,56 +150,57 @@ export function TimeOffBar({
 
       {expanded && (
         <div className="space-y-4 border-t border-slate-100 px-5 py-4 dark:border-slate-800/80">
-          <form
-            onSubmit={onSubmitManual}
-            autoComplete="off"
-            className="grid gap-3 sm:grid-cols-[1fr_1fr_auto_1.2fr_auto] sm:items-end"
-          >
-            <TimeInput
-              label={t.dashboard.timeOff.startTimeLabel}
-              required
-              disabled={locked}
-              timeFormat={timeFormat}
-              value={startInput}
-              onChange={onStartInputChange}
-            />
-            <TimeInput
-              label={t.dashboard.timeOff.endTimeLabel}
-              required
-              disabled={locked}
-              timeFormat={timeFormat}
-              value={endInput}
-              onChange={onEndInputChange}
-            />
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                {t.dashboard.timeOff.durationLabel}
-              </span>
-              <div
-                aria-label={t.dashboard.timeOff.durationAriaLabel}
-                className="flex h-[38px] min-w-[84px] items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold tabular-nums text-slate-700 dark:border-slate-700/80 dark:bg-obsidian-950/70 dark:text-sky-400"
-              >
-                {durationLabel}
+          <form onSubmit={onSubmitManual} autoComplete="off" className="space-y-3">
+            <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-3">
+              <TimeInput
+                label={t.dashboard.timeOff.startTimeLabel}
+                required
+                disabled={locked}
+                timeFormat={timeFormat}
+                value={startInput}
+                onChange={onStartInputChange}
+              />
+              <TimeInput
+                label={t.dashboard.timeOff.endTimeLabel}
+                required
+                disabled={locked}
+                timeFormat={timeFormat}
+                value={endInput}
+                onChange={onEndInputChange}
+              />
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  {t.dashboard.timeOff.durationLabel}
+                </span>
+                <div
+                  aria-label={t.dashboard.timeOff.durationAriaLabel}
+                  className="flex h-[38px] min-w-[84px] items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm font-semibold tabular-nums text-slate-700 dark:border-slate-700/80 dark:bg-obsidian-950/70 dark:text-sky-400"
+                >
+                  {durationLabel}
+                </div>
               </div>
             </div>
-            <Input
-              label={t.dashboard.timeOff.reasonLabel}
-              type="text"
-              disabled={locked}
-              maxLength={TIME_OFF_REASON_MAX_LENGTH}
-              placeholder={t.dashboard.timeOff.reasonPlaceholder}
-              value={reasonInput}
-              onChange={e => onReasonInputChange(e.target.value)}
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={locked}
-              loading={submitting}
-              className="w-full sm:w-auto"
-            >
-              {t.dashboard.timeOff.saveButton}
-            </Button>
+
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+              <Input
+                label={t.dashboard.timeOff.reasonLabel}
+                type="text"
+                disabled={locked}
+                maxLength={TIME_OFF_REASON_MAX_LENGTH}
+                placeholder={t.dashboard.timeOff.reasonPlaceholder}
+                value={reasonInput}
+                onChange={e => onReasonInputChange(e.target.value)}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={locked}
+                loading={submitting}
+                className="w-full sm:w-auto"
+              >
+                {t.dashboard.timeOff.saveButton}
+              </Button>
+            </div>
           </form>
 
           {errorMessage && (

@@ -12,6 +12,9 @@ export const SESSION_NOTES_MAX_LENGTH = 1000;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_PATTERN = /^\d{4}-\d{2}$/;
 const HHMM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ISO_TIMESTAMP_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,6})?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+const MS_PER_DAY = 86_400_000;
 
 export function parseMonthRange(rawMonth: string): { month: string; startDate: Date; endDate: Date } {
   if (!MONTH_PATTERN.test(rawMonth))
@@ -56,7 +59,49 @@ export function getIsoWeekday(utcDate: Date): number {
   return day === 0 ? 7 : day;
 }
 
-export function parseOptionalTimestamp(raw: unknown, fieldLabel: string): Date | null {
+function parseIsoTimestampString(raw: string, fieldLabel: string, workDate?: Date): Date {
+  if (!ISO_TIMESTAMP_PATTERN.test(raw))
+    throw new ValidationError(
+      `${fieldLabel} must be a valid ISO timestamp.`,
+      'SESSION_INVALID_TIMESTAMP',
+    );
+
+  const datePart = raw.slice(0, 10);
+  const calendarDate = new Date(`${datePart}T00:00:00.000Z`);
+
+  if (Number.isNaN(calendarDate.getTime()) || calendarDate.toISOString().slice(0, 10) !== datePart)
+    throw new ValidationError(
+      `${fieldLabel} must be a valid ISO timestamp.`,
+      'SESSION_INVALID_TIMESTAMP',
+    );
+
+  const parsed = new Date(raw);
+
+  if (Number.isNaN(parsed.getTime()))
+    throw new ValidationError(
+      `${fieldLabel} must be a valid ISO timestamp.`,
+      'SESSION_INVALID_TIMESTAMP',
+    );
+
+  if (workDate) {
+    const minMs = workDate.getTime() - 2 * MS_PER_DAY;
+    const maxMs = workDate.getTime() + 3 * MS_PER_DAY;
+
+    if (parsed.getTime() < minMs || parsed.getTime() >= maxMs)
+      throw new ValidationError(
+        `${fieldLabel} must be within 2 days of the work date.`,
+        'SESSION_INVALID_TIMESTAMP',
+      );
+  }
+
+  return parsed;
+}
+
+export function parseOptionalTimestamp(
+  raw: unknown,
+  fieldLabel: string,
+  workDate?: Date,
+): Date | null {
   if (raw === null || raw === undefined) return null;
 
   if (typeof raw !== 'string')
@@ -65,34 +110,22 @@ export function parseOptionalTimestamp(raw: unknown, fieldLabel: string): Date |
       'SESSION_INVALID_TIMESTAMP',
     );
 
-  const parsed = new Date(raw);
-
-  if (Number.isNaN(parsed.getTime()))
-    throw new ValidationError(
-      `${fieldLabel} must be a valid ISO timestamp.`,
-      'SESSION_INVALID_TIMESTAMP',
-    );
-
-  return parsed;
+  return parseIsoTimestampString(raw, fieldLabel, workDate);
 }
 
-export function parseRequiredTimestamp(raw: unknown, fieldLabel: string): Date {
+export function parseRequiredTimestamp(
+  raw: unknown,
+  fieldLabel: string,
+  workDate?: Date,
+): Date {
   if (typeof raw !== 'string' || raw.trim().length === 0)
     throw new ValidationError(`${fieldLabel} is required.`, 'SESSION_REQUIRED_TIMESTAMP');
 
-  const parsed = new Date(raw);
-
-  if (Number.isNaN(parsed.getTime()))
-    throw new ValidationError(
-      `${fieldLabel} must be a valid ISO timestamp.`,
-      'SESSION_INVALID_TIMESTAMP',
-    );
-
-  return parsed;
+  return parseIsoTimestampString(raw, fieldLabel, workDate);
 }
 
-export function isValidHHMM(value: string): boolean {
-  return HHMM_PATTERN.test(value);
+export function isValidHHMM(value: unknown): value is string {
+  return typeof value === 'string' && HHMM_PATTERN.test(value);
 }
 
 export function formatMinutesLabel(minutes: number): string {
@@ -229,6 +262,51 @@ export function validateTimeOffBounds(
         'TIME_OFF_OVERLAPS_EXISTING',
       );
   }
+}
+
+export interface SnackBreakBoundCandidate {
+  period: 'MORNING' | 'AFTERNOON';
+  startTime: Date;
+  endTime: Date | null;
+}
+
+export function validateSnackBreakBounds(
+  candidate: SnackBreakBoundCandidate,
+  sessionEvents: ChronologicalEvents,
+): void {
+  if (sessionEvents.endTime && candidate.endTime === null)
+    throw new ValidationError(
+      'Stop active snack break before registering workday end time.',
+      'SNACK_ACTIVE_BEFORE_WORK_END',
+    );
+
+  const checkEnd = candidate.endTime ?? candidate.startTime;
+
+  if (candidate.period === 'MORNING') {
+    if (!sessionEvents.startTime || candidate.startTime.getTime() < sessionEvents.startTime.getTime())
+      throw new ValidationError(
+        'Snack break must start after workday start time.',
+        'SNACK_AFTER_WORK_START',
+      );
+
+    if (sessionEvents.lunchTime && checkEnd.getTime() > sessionEvents.lunchTime.getTime())
+      throw new ValidationError(
+        'Morning snack break must finish before lunch time.',
+        'SNACK_MORNING_BEFORE_LUNCH',
+      );
+  } else {
+    if (!sessionEvents.returnTime || candidate.startTime.getTime() < sessionEvents.returnTime.getTime())
+      throw new ValidationError(
+        'Afternoon snack break must start after lunch return.',
+        'SNACK_AFTERNOON_AFTER_RETURN',
+      );
+  }
+
+  if (sessionEvents.endTime && checkEnd.getTime() > sessionEvents.endTime.getTime())
+    throw new ValidationError(
+      'Snack break must finish before workday end time.',
+      'SNACK_BEFORE_WORK_END',
+    );
 }
 
 export function calculateDayAdjustedBalanceMinutes(

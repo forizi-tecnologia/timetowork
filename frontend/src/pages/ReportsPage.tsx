@@ -398,7 +398,7 @@ export function ReportsPage() {
       {summary && (
         <Card>
           <CardContent className="grid grid-cols-1 gap-3 py-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800/80 dark:bg-obsidian-950/60">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800/80 dark:bg-obsidian-950/60">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t.reports.summary.completedDays}
               </p>
@@ -410,7 +410,7 @@ export function ReportsPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800/80 dark:bg-obsidian-950/60">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800/80 dark:bg-obsidian-950/60">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t.reports.summary.totalWorked}
               </p>
@@ -422,7 +422,7 @@ export function ReportsPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800/80 dark:bg-obsidian-950/60">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800/80 dark:bg-obsidian-950/60">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t.reports.summary.expectedHours}
               </p>
@@ -434,7 +434,7 @@ export function ReportsPage() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800/80 dark:bg-obsidian-950/60">
+            <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-3 dark:border-slate-800/80 dark:bg-obsidian-950/60">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t.reports.summary.netBalance}
               </p>

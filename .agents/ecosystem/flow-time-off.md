@@ -32,3 +32,14 @@ Every `TimeOffEntry` (`startTime`, `endTime`, optional `reason`) belongs to a `W
 
 - Success: `"Time off saved."`
 - Validation examples: `"Time off start time must be earlier than end time."`, `"Time off must occur after work start time."`, `"Time off cannot overlap with lunch break."`, `"Time off overlaps with an existing time off entry."`
+
+## Snack Break Delay Deductions & Audit Logging
+
+- **Excess-Only Automatic Deduction**:
+  - Stopping a `SnackBreakEntry` within `snackBreakMinutes` (`elapsedMs <= snackBreakMinutes * 60_000`) records only the snack break — no `TimeOffEntry` is generated and `workedMinutes` / `expectedFinish` remain unaffected.
+  - Stopping after `snackBreakMinutes` atomically creates a linked `TimeOffEntry` (`snackBreakEntryId` unique FK, `onDelete: SetNull`) covering **only the excess** (`startTime + allowanceMs` to `delayStart + ceil(excessMinutes) * 60_000`, minimum `1` minute, bounded to period limits and the next `TimeOffEntry` so rounded end times never cross `lunchTime`, `endTime`, or an existing entry), with default reason `"Snack break delay"` (localized in UI as `"Atraso no lanche"`).
+- **Manual Override, Edit & Delete**:
+  - Updating a snack break via `PATCH /api/snack-breaks/:id` automatically recalculates, creates, updates, or removes its linked `TimeOffEntry` based on the revised duration vs `snackBreakMinutes`.
+  - Users can also edit or delete the generated `TimeOffEntry` directly via `/api/time-off/:id` (or delete the entire snack break via `DELETE /api/snack-breaks/:id`, which removes both).
+- **Audit Trail (`AuditLog`)**:
+  - Updating (`UPDATE`) or deleting (`DELETE`) any `SnackBreakEntry`, modifying/deleting a snack-linked `TimeOffEntry` (`snackBreakEntryId !== null`), or cascading deletions via `clearEventCascade` persists sanitized `beforeData` and `afterData` JSON snapshots in `AuditLog` scoped by `userId` within the same database transaction (`ITransactionManager`).

@@ -1,4 +1,14 @@
 export type ScheduleType = 'CONTINUOUS' | 'SPLIT';
+export type SnackBreakMode = 'TWO_PERIODS' | 'SINGLE_PERIOD';
+export type SnackPeriod = 'MORNING' | 'AFTERNOON';
+
+export interface SnackBreakEntryDto {
+  id: string;
+  workSessionId: string;
+  period: SnackPeriod;
+  startTime: string;
+  endTime: string | null;
+}
 
 export interface WorkScheduleDto {
   id: string;
@@ -13,6 +23,8 @@ export interface WorkScheduleDto {
   minLunchMinutes: number;
   minOvertimeMinutes: number;
   minOwedMinutes: number;
+  snackBreakMode: SnackBreakMode;
+  snackBreakMinutes: number;
 }
 
 export interface UpdateWorkScheduleRequest {
@@ -27,11 +39,14 @@ export interface UpdateWorkScheduleRequest {
   minLunchMinutes: number;
   minOvertimeMinutes: number;
   minOwedMinutes: number;
+  snackBreakMode: SnackBreakMode;
+  snackBreakMinutes: number;
 }
 
 export interface TimeOffEntryDto {
   id: string;
   workSessionId: string;
+  snackBreakEntryId?: string | null;
   startTime: string;
   endTime: string;
   reason: string | null;
@@ -45,7 +60,14 @@ export interface WorkSessionDto {
   returnTime: string | null;
   endTime: string | null;
   notes: string | null;
+  autoEnded?: boolean;
+  autoEndConfirmedAt?: string | null;
   timeOffs: TimeOffEntryDto[];
+  snackBreaks: SnackBreakEntryDto[];
+}
+
+export interface AutoEndReconcileResponse {
+  pendingConfirmations: WorkSessionDto[];
 }
 
 export interface UpsertWorkSessionRequest {

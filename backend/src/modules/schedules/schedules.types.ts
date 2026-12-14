@@ -1,4 +1,4 @@
-import type { ScheduleType, WorkSchedule } from '@prisma/client';
+import type { ScheduleType, SnackBreakMode, WorkSchedule } from '@prisma/client';
 
 export interface WorkScheduleDto {
   id: string;
@@ -11,6 +11,8 @@ export interface WorkScheduleDto {
   expectedEndTime: string;
   expectedDailyMinutes: number;
   minLunchMinutes: number;
+  snackBreakMode: SnackBreakMode;
+  snackBreakMinutes: number;
   minOvertimeMinutes: number;
   minOwedMinutes: number;
 }
@@ -25,6 +27,8 @@ export interface UpdateWorkScheduleRequest {
   expectedEndTime: string;
   expectedDailyMinutes: number;
   minLunchMinutes: number;
+  snackBreakMode: SnackBreakMode;
+  snackBreakMinutes: number;
   minOvertimeMinutes: number;
   minOwedMinutes: number;
 }
@@ -41,6 +45,8 @@ export function toWorkScheduleDto(schedule: WorkSchedule): WorkScheduleDto {
     expectedEndTime: schedule.expectedEndTime,
     expectedDailyMinutes: schedule.expectedDailyMinutes,
     minLunchMinutes: schedule.minLunchMinutes,
+    snackBreakMode: schedule.snackBreakMode,
+    snackBreakMinutes: schedule.snackBreakMinutes,
     minOvertimeMinutes: schedule.minOvertimeMinutes,
     minOwedMinutes: schedule.minOwedMinutes,
   };

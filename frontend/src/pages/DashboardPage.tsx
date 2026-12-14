@@ -1,9 +1,13 @@
 import { Clock, Coffee, Lock, LogOut, Play, Unlock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { Button, ConfirmDialog, Input, Modal, TimeInput } from '@/components/ui';
+import { Button, ConfirmDialog, DatePicker, Input, Modal, TimeInput } from '@/components/ui';
+import { AutoEndBanner } from '@/components/work/AutoEndBanner';
 import { DailySummaryCard } from '@/components/work/DailySummaryCard';
+import { LiveTimerCard } from '@/components/work/LiveTimerCard';
+import { MonthlySummaryCard } from '@/components/work/MonthlySummaryCard';
+import { SnackBreakModal } from '@/components/work/SnackBreakModal';
 import { TimeOffBar } from '@/components/work/TimeOffBar';
-import { WorkdayCard } from '@/components/work/WorkdayCard';
+import { WorkTimelineCard, type TimelineStepMeta } from '@/components/work/WorkTimelineCard';
 import { useI18n } from '@/hooks/useI18n';
 import { useLoading } from '@/hooks/useLoading';
 import { useNotification } from '@/hooks/useNotification';
@@ -11,41 +15,85 @@ import { usePreferences } from '@/hooks/usePreferences';
 import { interpolate, type TranslationSchema } from '@/locales';
 import { scheduleService } from '@/services/scheduleService';
 import { sessionService } from '@/services/sessionService';
-import type { WorkBalanceDto, WorkScheduleDto, WorkSessionDto } from '@/types/work';
+import type {
+  SnackBreakEntryDto,
+  TimeOffEntryDto,
+  WorkBalanceDto,
+  WorkScheduleDto,
+  WorkSessionDto,
+} from '@/types/work';
 import {
   DEFAULT_EXPECTED_DAILY_MINUTES,
   DEFAULT_MIN_LUNCH_MINUTES,
+  DEFAULT_SNACK_BREAK_MINUTES,
+  DEFAULT_SNACK_BREAK_MODE,
   DEFAULT_TOLERANCE_MINUTES,
   DEFAULT_WORKING_DAYS,
   TIME_OFF_REASON_MAX_LENGTH,
+  buildTimestampOnWorkDate,
   calculateDailySummary,
   calculateExpectedFinish,
+  calculateLiveWorkProgress,
+  formatCountdownMMSS,
   formatDisplayTime,
   formatDuration,
+  formatLongWorkDate,
+  formatWorkDateDDMMYYYY,
   getCurrentTimeHHMM,
   getEventsToClear,
+  getSnackBreakStartBlockReason,
   getTodayWorkDate,
   isoToLocalHHMM,
   localHHMMToIso,
   toMinutes,
   validateTimeOffEntry,
   validateWorkEvents,
+  type LocalSnackBreakEntry,
   type LocalTimeOffEntry,
   type WorkDayEvents,
   type WorkEventKey,
 } from '@/utils/timeTracking';
 
-interface TrackingStepMeta {
-  key: WorkEventKey;
-  icon: typeof Play;
-}
-
-const TRACKING_STEP_META: TrackingStepMeta[] = [
+const TRACKING_STEP_META: TimelineStepMeta[] = [
   { key: 'start', icon: Play },
   { key: 'lunch', icon: Coffee },
   { key: 'return', icon: Clock },
   { key: 'end', icon: LogOut },
 ];
+
+const LIVE_TICK_INTERVAL_MS = 30_000;
+const SNACK_TIMER_INTERVAL_MS = 1_000;
+const ACTIVITY_BEACON_THROTTLE_MS = 15_000;
+const SECONDS_PER_MINUTE = 60;
+const MS_PER_SECOND = 1_000;
+const MS_PER_MINUTE = 60_000;
+const SELECTED_DATE_STORAGE_KEY = 'ttw_selected_work_date';
+const WORK_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function readSavedSelectedDate(fallbackDate: string): string {
+  if (typeof window === 'undefined') return fallbackDate;
+
+  try {
+    const saved = window.localStorage.getItem(SELECTED_DATE_STORAGE_KEY);
+
+    if (saved && WORK_DATE_REGEX.test(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+
+  return fallbackDate;
+}
+
+function persistSelectedDate(nextDate: string, todayDate: string): void {
+  if (typeof window === 'undefined') return;
+
+  try {
+    if (nextDate === todayDate) window.localStorage.removeItem(SELECTED_DATE_STORAGE_KEY);
+    else window.localStorage.setItem(SELECTED_DATE_STORAGE_KEY, nextDate);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const STEP_PAYLOAD_FIELD: Record<WorkEventKey, 'startTime' | 'lunchTime' | 'returnTime' | 'endTime'> = {
   start: 'startTime',
@@ -98,35 +146,71 @@ function mapDtoToEvents(dto: WorkSessionDto): WorkDayEvents {
   };
 }
 
-function mapDtoToTimeOffs(dto: WorkSessionDto): LocalTimeOffEntry[] {
-  return dto.timeOffs.map(entry => ({
+function mapTimeOffDtoToLocal(entry: TimeOffEntryDto): LocalTimeOffEntry {
+  return {
     id: entry.id,
     start: isoToLocalHHMM(entry.startTime) ?? '',
     end: isoToLocalHHMM(entry.endTime) ?? '',
     reason: entry.reason ?? undefined,
-  }));
+    snackBreakEntryId: entry.snackBreakEntryId ?? null,
+  };
+}
+
+function mapDtoToTimeOffs(dto: WorkSessionDto): LocalTimeOffEntry[] {
+  return dto.timeOffs.map(mapTimeOffDtoToLocal);
+}
+
+function mapSnackBreakDtoToLocal(entry: SnackBreakEntryDto): LocalSnackBreakEntry {
+  return {
+    id: entry.id,
+    period: entry.period,
+    start: isoToLocalHHMM(entry.startTime) ?? '',
+    end: isoToLocalHHMM(entry.endTime),
+    startIso: entry.startTime,
+    endIso: entry.endTime,
+  };
+}
+
+function computeTimeOffDtoDurationMinutes(entry: TimeOffEntryDto): number {
+  const startHHMM = isoToLocalHHMM(entry.startTime) ?? '';
+  const endHHMM = isoToLocalHHMM(entry.endTime) ?? '';
+  const diffMin = toMinutes(endHHMM) - toMinutes(startHHMM);
+
+  if (diffMin > 0) return diffMin;
+
+  const diffMs = Date.parse(entry.endTime) - Date.parse(entry.startTime);
+
+  if (Number.isNaN(diffMs) || diffMs <= 0) return 1;
+
+  return Math.max(1, Math.round(diffMs / MS_PER_MINUTE));
 }
 
 export function DashboardPage() {
   const notification = useNotification();
   const { showLoading, hideLoading } = useLoading();
   const { timeFormat } = usePreferences();
-  const { t, translateApiError } = useI18n();
+  const { locale, t, translateApiError } = useI18n();
   const i18nRef = useRef({ t, translateApiError });
   const todayDate = useMemo(() => getTodayWorkDate(), []);
+  const [nowHHMM, setNowHHMM] = useState(() => getCurrentTimeHHMM());
 
   useEffect(() => {
     i18nRef.current = { t, translateApiError };
   }, [t, translateApiError]);
 
-  const [selectedDate, setSelectedDate] = useState(todayDate);
+  const [selectedDate, setSelectedDate] = useState(() => readSavedSelectedDate(todayDate));
   const [unlocked, setUnlocked] = useState(false);
 
   const [schedule, setSchedule] = useState<WorkScheduleDto | null>(null);
   const [balance, setBalance] = useState<WorkBalanceDto | null>(null);
   const [events, setEvents] = useState<WorkDayEvents>(EMPTY_EVENTS);
   const [timeOffs, setTimeOffs] = useState<LocalTimeOffEntry[]>([]);
+  const [snackBreaks, setSnackBreaks] = useState<LocalSnackBreakEntry[]>([]);
   const [submitting, setSubmitting] = useState(false);
+
+  const [snackModalOpen, setSnackModalOpen] = useState(false);
+  const [snackModalError, setSnackModalError] = useState('');
+  const [snackNowMs, setSnackNowMs] = useState(() => Date.now());
 
   const [editingStep, setEditingStep] = useState<WorkEventKey | null>(null);
   const [manualStepTime, setManualStepTime] = useState('');
@@ -146,6 +230,14 @@ export function DashboardPage() {
   const [editTimeOffReason, setEditTimeOffReason] = useState('');
   const [editTimeOffError, setEditTimeOffError] = useState('');
 
+  const [pendingAutoEnds, setPendingAutoEnds] = useState<WorkSessionDto[]>([]);
+  const [confirmingAutoEndDate, setConfirmingAutoEndDate] = useState<string | null>(null);
+  const [editingAutoEndSession, setEditingAutoEndSession] = useState<WorkSessionDto | null>(null);
+  const [autoEndInput, setAutoEndInput] = useState('');
+  const [autoEndError, setAutoEndError] = useState('');
+  const reconciledOnceRef = useRef(false);
+  const lastBeaconSentAtRef = useRef(0);
+
   const viewingToday = selectedDate === todayDate;
   const locked = !viewingToday && !unlocked;
   const selectedMonth = selectedDate.slice(0, 7);
@@ -154,10 +246,46 @@ export function DashboardPage() {
   const workingDays = schedule?.workingDays ?? DEFAULT_WORKING_DAYS;
   const minOvertimeMinutes = schedule?.minOvertimeMinutes ?? DEFAULT_TOLERANCE_MINUTES;
   const minOwedMinutes = schedule?.minOwedMinutes ?? DEFAULT_TOLERANCE_MINUTES;
+  const snackBreakMode = schedule?.snackBreakMode ?? DEFAULT_SNACK_BREAK_MODE;
+  const snackBreakMinutes = schedule?.snackBreakMinutes ?? DEFAULT_SNACK_BREAK_MINUTES;
+
+  const activeSnack = useMemo(
+    () => snackBreaks.find(entry => entry.endIso === null) ?? null,
+    [snackBreaks],
+  );
+
+  useEffect(() => {
+    if (!activeSnack) return;
+
+    setSnackNowMs(Date.now());
+
+    const intervalId = window.setInterval(() => {
+      setSnackNowMs(Date.now());
+    }, SNACK_TIMER_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [activeSnack]);
+
+  useEffect(() => {
+    if (!viewingToday || events.end !== null) return;
+
+    setNowHHMM(getCurrentTimeHHMM());
+
+    const timerId = window.setInterval(() => {
+      setNowHHMM(getCurrentTimeHHMM());
+    }, LIVE_TICK_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(timerId);
+    };
+  }, [viewingToday, events.end]);
 
   const applySessionDto = useCallback((dto: WorkSessionDto) => {
     setEvents(mapDtoToEvents(dto));
     setTimeOffs(mapDtoToTimeOffs(dto));
+    setSnackBreaks((dto.snackBreaks ?? []).map(mapSnackBreakDtoToLocal));
   }, []);
 
   const refreshBalance = useCallback(async () => {
@@ -176,6 +304,22 @@ export function DashboardPage() {
       const { t: dict, translateApiError: translateError } = i18nRef.current;
       showLoading(dict.dashboard.loadingMessage);
       try {
+        if (!reconciledOnceRef.current) {
+          let reconciledPending: WorkSessionDto[] = [];
+
+          try {
+            const reconcileResult = await sessionService.reconcileAutoEnd();
+            reconciledPending = reconcileResult?.pendingConfirmations ?? [];
+          } catch {
+            reconciledPending = [];
+          }
+
+          if (!active) return;
+
+          reconciledOnceRef.current = true;
+          setPendingAutoEnds(reconciledPending);
+        }
+
         const [sessionDto, scheduleDto, balanceDto] = await Promise.all([
           sessionService.getByDate(selectedDate),
           scheduleService.getSchedule(),
@@ -205,9 +349,47 @@ export function DashboardPage() {
     };
   }, [selectedDate, selectedMonth, showLoading, hideLoading, applySessionDto, notification]);
 
+  const shouldTrackExitBeacon =
+    viewingToday &&
+    events.start !== null &&
+    events.lunch !== null &&
+    events.return !== null &&
+    events.end === null;
+
+  useEffect(() => {
+    if (!shouldTrackExitBeacon) return;
+
+    function sendThrottledBeacon(): void {
+      const now = Date.now();
+
+      if (now - lastBeaconSentAtRef.current < ACTIVITY_BEACON_THROTTLE_MS) return;
+
+      lastBeaconSentAtRef.current = now;
+      sessionService.recordActivityBeacon(selectedDate);
+    }
+
+    function handlePageHide(): void {
+      lastBeaconSentAtRef.current = Date.now();
+      sessionService.recordActivityBeacon(selectedDate);
+    }
+
+    function handleVisibilityChange(): void {
+      if (document.visibilityState === 'hidden') sendThrottledBeacon();
+    }
+
+    window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [shouldTrackExitBeacon, selectedDate]);
+
   function handleDateChange(nextDate: string): void {
     if (!nextDate || nextDate === selectedDate) return;
 
+    persistSelectedDate(nextDate, todayDate);
     setSelectedDate(nextDate);
     setUnlocked(false);
     setActiveTimeOffStart(null);
@@ -215,6 +397,8 @@ export function DashboardPage() {
     setEditingStep(null);
     setEditingTimeOffId(null);
     setPendingClearStep(null);
+    setSnackModalOpen(false);
+    setSnackModalError('');
   }
 
   const expectedFinish = useMemo(
@@ -224,13 +408,49 @@ export function DashboardPage() {
 
   const dailySummary = useMemo(
     () =>
-      calculateDailySummary(events, timeOffs, selectedDate, {
+      calculateDailySummary(
+        events,
+        timeOffs,
+        selectedDate,
+        {
+          expectedDailyMinutes,
+          workingDays,
+          minOvertimeMinutes,
+          minOwedMinutes,
+        },
+        snackBreaks,
+      ),
+    [
+      events,
+      timeOffs,
+      selectedDate,
+      expectedDailyMinutes,
+      workingDays,
+      minOvertimeMinutes,
+      minOwedMinutes,
+      snackBreaks,
+    ],
+  );
+
+  const liveProgress = useMemo(
+    () =>
+      calculateLiveWorkProgress(events, timeOffs, selectedDate, {
+        nowHHMM,
+        today: viewingToday,
         expectedDailyMinutes,
-        workingDays,
-        minOvertimeMinutes,
-        minOwedMinutes,
+        activeTimeOffStart,
+        summary: dailySummary,
       }),
-    [events, timeOffs, selectedDate, expectedDailyMinutes, workingDays, minOvertimeMinutes, minOwedMinutes],
+    [
+      events,
+      timeOffs,
+      selectedDate,
+      nowHHMM,
+      viewingToday,
+      expectedDailyMinutes,
+      activeTimeOffStart,
+      dailySummary,
+    ],
   );
 
   const totalTimeOffMinutes = useMemo(() => {
@@ -627,13 +847,300 @@ export function DashboardPage() {
     }
   }
 
+  const snackStartBlockReason = getSnackBreakStartBlockReason(
+    events,
+    snackBreaks,
+    snackBreakMode,
+    snackBreakMinutes,
+    locked,
+  );
+
+  const snackRemainingSeconds = useMemo(() => {
+    if (!activeSnack) return null;
+
+    const startMs = Date.parse(activeSnack.startIso);
+
+    if (Number.isNaN(startMs)) return null;
+
+    const effectiveNowMs = viewingToday
+      ? snackNowMs
+      : Date.parse(buildTimestampOnWorkDate(selectedDate, new Date(snackNowMs)));
+    const allowanceSeconds = snackBreakMinutes * SECONDS_PER_MINUTE;
+    const elapsedSeconds = Math.max(0, Math.floor((effectiveNowMs - startMs) / MS_PER_SECOND));
+    return allowanceSeconds - elapsedSeconds;
+  }, [activeSnack, selectedDate, snackBreakMinutes, snackNowMs, viewingToday]);
+
+  const snackExceeded =
+    activeSnack !== null && snackRemainingSeconds !== null && snackRemainingSeconds < 0;
+  const snackCountdown =
+    activeSnack !== null && snackRemainingSeconds !== null
+      ? formatCountdownMMSS(snackRemainingSeconds)
+      : null;
+
+  function handleOpenSnackModal(): void {
+    setSnackModalError('');
+
+    if (!activeSnack && snackStartBlockReason === 'morning_used')
+      notification.warning(t.dashboard.snackBreak.disabledReasons.morning_used);
+
+    setSnackModalOpen(true);
+  }
+
+  async function handleStartSnackBreak(): Promise<void> {
+    if (submitting || locked) return;
+
+    setSubmitting(true);
+    setSnackModalError('');
+    try {
+      const { snackBreak } = viewingToday
+        ? await sessionService.startSnackBreak(selectedDate)
+        : await sessionService.startSnackBreak(selectedDate, {
+            startTime: buildTimestampOnWorkDate(selectedDate),
+          });
+      const mapped = mapSnackBreakDtoToLocal(snackBreak);
+      setSnackBreaks(prev => [...prev.filter(item => item.id !== mapped.id), mapped]);
+      setSnackNowMs(Date.now());
+      await refreshBalance();
+      notification.success(t.dashboard.snackBreak.notifications.started);
+    } catch (error) {
+      const message = translateApiError(error, t.dashboard.notifications.genericRetry);
+      setSnackModalError(message);
+      notification.error(t.dashboard.snackBreak.notifications.startErrorTitle, message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleStopSnackBreak(id: string): Promise<void> {
+    if (submitting || locked) return;
+
+    setSubmitting(true);
+    setSnackModalError('');
+    try {
+      const stopPayload = viewingToday
+        ? { delayReason: t.dashboard.snackBreak.delayReason }
+        : {
+            endTime: buildTimestampOnWorkDate(selectedDate),
+            delayReason: t.dashboard.snackBreak.delayReason,
+          };
+      const { snackBreak, generatedTimeOff } = await sessionService.stopSnackBreak(
+        selectedDate,
+        id,
+        stopPayload,
+      );
+      const mapped = mapSnackBreakDtoToLocal(snackBreak);
+      setSnackBreaks(prev => prev.map(item => (item.id === id ? mapped : item)));
+
+      if (generatedTimeOff) {
+        const mappedTimeOff = mapTimeOffDtoToLocal(generatedTimeOff);
+        setTimeOffs(prev => [
+          ...prev.filter(item => item.id !== mappedTimeOff.id && item.snackBreakEntryId !== id),
+          mappedTimeOff,
+        ]);
+        const overtimeMinutes = computeTimeOffDtoDurationMinutes(generatedTimeOff);
+        notification.success(
+          interpolate(t.dashboard.snackBreak.notifications.completedWithTimeOff, {
+            duration: formatDuration(overtimeMinutes),
+          }),
+        );
+        await refreshBalance();
+        return;
+      }
+
+      notification.success(t.dashboard.snackBreak.notifications.completed);
+      await refreshBalance();
+    } catch (error) {
+      const message = translateApiError(error, t.dashboard.notifications.genericRetry);
+      setSnackModalError(message);
+      notification.error(t.dashboard.snackBreak.notifications.stopErrorTitle, message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUpdateSnackBreak(
+    id: string,
+    startHHMM: string,
+    endHHMM: string,
+  ): Promise<boolean> {
+    if (submitting || locked) return false;
+
+    setSubmitting(true);
+    setSnackModalError('');
+    try {
+      const { snackBreak, generatedTimeOff } = await sessionService.updateSnackBreak(id, {
+        startTime: localHHMMToIso(selectedDate, startHHMM),
+        endTime: localHHMMToIso(selectedDate, endHHMM),
+        delayReason: t.dashboard.snackBreak.delayReason,
+      });
+      const mapped = mapSnackBreakDtoToLocal(snackBreak);
+      setSnackBreaks(prev => prev.map(item => (item.id === id ? mapped : item)));
+      setTimeOffs(prev => {
+        const withoutLinked = prev.filter(item => item.snackBreakEntryId !== id);
+
+        if (!generatedTimeOff) return withoutLinked;
+
+        const mappedTimeOff = mapTimeOffDtoToLocal(generatedTimeOff);
+        return [...withoutLinked.filter(item => item.id !== mappedTimeOff.id), mappedTimeOff];
+      });
+      await refreshBalance();
+      notification.success(t.dashboard.snackBreak.notifications.updated);
+      return true;
+    } catch (error) {
+      const message = translateApiError(error, t.dashboard.notifications.genericRetry);
+      setSnackModalError(message);
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDeleteSnackBreak(id: string): Promise<void> {
+    if (submitting || locked) return;
+
+    setSubmitting(true);
+    setSnackModalError('');
+    try {
+      await sessionService.removeSnackBreak(id);
+      setSnackBreaks(prev => prev.filter(item => item.id !== id));
+      setTimeOffs(prev => prev.filter(item => item.snackBreakEntryId !== id));
+      await refreshBalance();
+      notification.success(t.dashboard.snackBreak.notifications.removed);
+    } catch (error) {
+      const message = translateApiError(error, t.dashboard.notifications.genericRetry);
+      setSnackModalError(message);
+      notification.error(t.dashboard.snackBreak.notifications.removeErrorTitle, message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleConfirmAutoEnd(workDate: string): Promise<void> {
+    if (submitting) return;
+
+    setSubmitting(true);
+    setConfirmingAutoEndDate(workDate);
+    try {
+      const updatedSession = await sessionService.confirmAutoEnd(workDate);
+      setPendingAutoEnds(prev => prev.filter(item => item.workDate !== workDate));
+
+      if (selectedDate === workDate) applySessionDto(updatedSession);
+
+      await refreshBalance();
+      notification.success(t.dashboard.autoEnd.confirmed);
+    } catch (error) {
+      notification.error(
+        t.dashboard.autoEnd.confirmErrorTitle,
+        translateApiError(error, t.dashboard.notifications.genericRetry),
+      );
+    } finally {
+      setConfirmingAutoEndDate(null);
+      setSubmitting(false);
+    }
+  }
+
+  function handleOpenAutoEndEditModal(session: WorkSessionDto): void {
+    if (submitting) return;
+
+    setEditingAutoEndSession(session);
+    setAutoEndInput(isoToLocalHHMM(session.endTime) ?? '');
+    setAutoEndError('');
+  }
+
+  function handleCloseAutoEndEditModal(): void {
+    setEditingAutoEndSession(null);
+    setAutoEndInput('');
+    setAutoEndError('');
+  }
+
+  async function handleSaveAutoEndEdit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+
+    if (!editingAutoEndSession || submitting) return;
+
+    if (!autoEndInput.trim()) {
+      setAutoEndError(t.dashboard.autoEnd.endRequired);
+      return;
+    }
+
+    const endMin = toMinutes(autoEndInput);
+
+    if (endMin === -1) {
+      setAutoEndError(interpolate(t.dashboard.validation.invalidTime, { step: t.dashboard.steps.end }));
+      return;
+    }
+
+    const returnHHMM = isoToLocalHHMM(editingAutoEndSession.returnTime);
+    const returnMin = returnHHMM ? toMinutes(returnHHMM) : -1;
+
+    if (returnMin !== -1 && endMin <= returnMin) {
+      setAutoEndError(t.dashboard.autoEnd.endAfterReturn);
+      return;
+    }
+
+    for (const entry of editingAutoEndSession.timeOffs) {
+      const timeOffEndHHMM = isoToLocalHHMM(entry.endTime);
+      const timeOffEndMin = timeOffEndHHMM ? toMinutes(timeOffEndHHMM) : -1;
+
+      if (timeOffEndMin !== -1 && endMin < timeOffEndMin) {
+        setAutoEndError(t.dashboard.validation.timeOffBeforeWorkEnd);
+        return;
+      }
+    }
+
+    const candidateEvents: WorkDayEvents = {
+      ...mapDtoToEvents(editingAutoEndSession),
+      end: autoEndInput,
+    };
+    const sequenceError = validateWorkEvents(
+      candidateEvents,
+      minLunchMinutes,
+      t.dashboard.validation,
+      t.dashboard.steps,
+    );
+
+    if (sequenceError) {
+      setAutoEndError(sequenceError);
+      return;
+    }
+
+    const targetWorkDate = editingAutoEndSession.workDate;
+    setSubmitting(true);
+    try {
+      const updatedSession = await sessionService.upsertByDate(targetWorkDate, {
+        endTime: localHHMMToIso(targetWorkDate, autoEndInput),
+      });
+      setPendingAutoEnds(prev => prev.filter(item => item.workDate !== targetWorkDate));
+
+      if (selectedDate === targetWorkDate) applySessionDto(updatedSession);
+
+      handleCloseAutoEndEditModal();
+      await refreshBalance();
+      notification.success(t.dashboard.autoEnd.updated);
+    } catch (error) {
+      setAutoEndError(translateApiError(error, t.dashboard.autoEnd.updateErrorFallback));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const pageHeading = viewingToday ? t.dashboard.headingToday : t.dashboard.headingHistory;
+  const formattedWorkDate = useMemo(
+    () => formatLongWorkDate(selectedDate, locale),
+    [selectedDate, locale],
+  );
   const showLockToggle = !viewingToday;
   const lockButtonVariant = locked ? 'secondary' : 'primary';
   const lockButtonAriaLabel = locked ? t.dashboard.unlockAriaLabel : t.dashboard.lockAriaLabel;
   const lockButtonLabel = locked ? t.dashboard.unlockLabel : t.dashboard.lockLabel;
   const LockIcon = locked ? Lock : Unlock;
   const expectedFinishLabel = formatDisplayTime(expectedFinish, timeFormat);
+  const expectedFinishSpotlightClass = expectedFinish
+    ? 'border-sky-300 bg-sky-50/90 shadow-sm dark:border-sky-500/55 dark:bg-sky-500/12 dark:shadow-[0_0_24px_-6px_rgba(14,165,233,0.45)]'
+    : 'border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-obsidian-900';
+  const expectedFinishValueClass = expectedFinish
+    ? 'text-sky-600 dark:text-sky-300'
+    : 'text-slate-400 dark:text-slate-500';
 
   const editingStepLabel = editingStep ? t.dashboard.steps[editingStep] : '';
   const modalTitle = editingStep
@@ -647,22 +1154,34 @@ export function DashboardPage() {
     : '';
   const editTimeOffDurationLabel =
     editTimeOffDurationMinutes !== null ? formatDuration(editTimeOffDurationMinutes) : '--';
+  const autoEndModalTitle = editingAutoEndSession
+    ? interpolate(t.dashboard.autoEnd.editModalTitle, {
+        date: formatWorkDateDDMMYYYY(editingAutoEndSession.workDate),
+      })
+    : '';
+  const autoEndReturnHHMM = editingAutoEndSession
+    ? isoToLocalHHMM(editingAutoEndSession.returnTime)
+    : null;
+  const autoEndReturnTimeLabel = autoEndReturnHHMM
+    ? formatDisplayTime(autoEndReturnHHMM, timeFormat)
+    : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            {pageHeading}
-          </h1>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              {pageHeading}
+            </h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">{formattedWorkDate}</p>
+          </div>
 
-          <input
-            type="date"
-            autoComplete="off"
-            aria-label={t.dashboard.selectDateLabel}
+          <DatePicker
             value={selectedDate}
-            onChange={e => handleDateChange(e.target.value)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-2xs transition-colors focus:border-sky-500 focus:outline-none focus:ring-2 focus:ring-sky-500/30 dark:border-slate-700 dark:bg-obsidian-900 dark:text-slate-100 dark:focus:border-sky-400"
+            onChange={handleDateChange}
+            ariaLabel={t.dashboard.selectDateLabel}
+            workingDays={workingDays}
           />
 
           {showLockToggle && (
@@ -679,66 +1198,100 @@ export function DashboardPage() {
           )}
         </div>
 
-        <div className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm shadow-2xs sm:self-auto dark:border-slate-800 dark:bg-obsidian-900">
-          <span className="text-slate-500 dark:text-slate-400">
-            {t.dashboard.expectedFinishLabel}
+        <div
+          className={`flex items-center gap-3 self-start rounded-2xl border px-4 py-2 sm:self-auto ${expectedFinishSpotlightClass}`}
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300">
+            <Clock className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span className="font-semibold tabular-nums text-slate-900 dark:text-sky-400">
-            {expectedFinishLabel}
-          </span>
+          <div className="flex flex-col">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              {t.dashboard.expectedFinishLabel}
+            </span>
+            <span className={`text-2xl font-extrabold leading-tight tabular-nums ${expectedFinishValueClass}`}>
+              {expectedFinishLabel}
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {TRACKING_STEP_META.map(step => (
-          <WorkdayCard
-            key={step.key}
-            label={t.dashboard.steps[step.key]}
-            icon={step.icon}
-            recordedValue={events[step.key]}
-            timeFormat={timeFormat}
-            disabled={submitting || locked}
-            onRecordNow={() => void handleRecordStepNow(step.key)}
-            onEdit={() => handleOpenStepModal(step.key)}
-            onClear={() => handleRequestClearStep(step.key)}
-          />
-        ))}
-      </div>
-
-      <TimeOffBar
-        entries={timeOffs}
-        summary={timeOffSummary}
-        activeTimer={activeTimeOffStart !== null}
-        expanded={timeOffExpanded}
-        locked={locked}
-        submitting={submitting}
+      <AutoEndBanner
+        pendingConfirmations={pendingAutoEnds}
         timeFormat={timeFormat}
-        startInput={timeOffStartInput}
-        endInput={timeOffEndInput}
-        reasonInput={timeOffReasonInput}
-        draftDurationMinutes={draftTimeOffMinutes}
-        errorMessage={timeOffError}
-        onToggleTimer={() => void handleToggleTimeOffTimer()}
-        onToggleExpand={() => setTimeOffExpanded(prev => !prev)}
-        onStartInputChange={next => {
-          setTimeOffStartInput(next);
-          setTimeOffError('');
-        }}
-        onEndInputChange={next => {
-          setTimeOffEndInput(next);
-          setTimeOffError('');
-        }}
-        onReasonInputChange={setTimeOffReasonInput}
-        onSubmitManual={e => void handleAddManualTimeOff(e)}
-        onEditEntry={handleOpenEditTimeOff}
-        onRemoveEntry={id => void handleRemoveTimeOff(id)}
+        confirmingDate={confirmingAutoEndDate}
+        submitting={submitting}
+        onEdit={handleOpenAutoEndEditModal}
+        onConfirm={workDate => void handleConfirmAutoEnd(workDate)}
       />
+
+      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <LiveTimerCard
+          workedMinutes={liveProgress.workedMinutes}
+          expectedDailyMinutes={expectedDailyMinutes}
+          progressPercent={liveProgress.progressPercent}
+          phase={liveProgress.phase}
+          nextStep={liveProgress.nextStep}
+          locked={locked}
+          submitting={submitting}
+          onQuickPunch={step => void handleRecordStepNow(step)}
+          onOpenManual={handleOpenStepModal}
+        />
+
+        <WorkTimelineCard
+          steps={TRACKING_STEP_META}
+          events={events}
+          nextStep={liveProgress.nextStep}
+          timeFormat={timeFormat}
+          disabled={submitting || locked}
+          onRecordNow={step => void handleRecordStepNow(step)}
+          onEdit={handleOpenStepModal}
+          onClear={handleRequestClearStep}
+        />
+      </div>
 
       <DailySummaryCard
         daily={dailySummary}
-        selectedDate={selectedDate}
-        balance={balance}
+        liveProgress={liveProgress}
+        snackActive={activeSnack !== null}
+        onOpenSnackModal={handleOpenSnackModal}
       />
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+        <TimeOffBar
+          entries={timeOffs}
+          summary={timeOffSummary}
+          activeTimer={activeTimeOffStart !== null}
+          expanded={timeOffExpanded}
+          locked={locked}
+          submitting={submitting}
+          timeFormat={timeFormat}
+          startInput={timeOffStartInput}
+          endInput={timeOffEndInput}
+          reasonInput={timeOffReasonInput}
+          draftDurationMinutes={draftTimeOffMinutes}
+          errorMessage={timeOffError}
+          onToggleTimer={() => void handleToggleTimeOffTimer()}
+          onToggleExpand={() => setTimeOffExpanded(prev => !prev)}
+          onStartInputChange={next => {
+            setTimeOffStartInput(next);
+            setTimeOffError('');
+          }}
+          onEndInputChange={next => {
+            setTimeOffEndInput(next);
+            setTimeOffError('');
+          }}
+          onReasonInputChange={setTimeOffReasonInput}
+          onSubmitManual={e => void handleAddManualTimeOff(e)}
+          onEditEntry={handleOpenEditTimeOff}
+          onRemoveEntry={id => void handleRemoveTimeOff(id)}
+          snackActive={activeSnack !== null}
+          snackCountdown={snackCountdown}
+          snackExceeded={snackExceeded}
+          onOpenSnackModal={handleOpenSnackModal}
+        />
+
+        <MonthlySummaryCard balance={balance} />
+      </div>
 
       <Modal
         open={editingStep !== null}
@@ -835,6 +1388,43 @@ export function DashboardPage() {
         </form>
       </Modal>
 
+      <Modal
+        open={editingAutoEndSession !== null}
+        title={autoEndModalTitle}
+        onClose={handleCloseAutoEndEditModal}
+        formId="auto-end-edit-form"
+        saveLabel={t.dashboard.autoEnd.saveButton}
+        cancelLabel={t.dashboard.autoEnd.cancelButton}
+        saving={submitting}
+        maxWidthClass="max-w-xs"
+      >
+        <form
+          id="auto-end-edit-form"
+          autoComplete="off"
+          onSubmit={handleSaveAutoEndEdit}
+          className="space-y-3"
+        >
+          {autoEndReturnTimeLabel && (
+            <p className="text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+              {interpolate(t.dashboard.autoEnd.returnContext, { time: autoEndReturnTimeLabel })}
+            </p>
+          )}
+          <TimeInput
+            label={t.dashboard.autoEnd.endTimeLabel}
+            required
+            autoFocus
+            centered
+            timeFormat={timeFormat}
+            value={autoEndInput}
+            onChange={next => {
+              setAutoEndInput(next);
+              setAutoEndError('');
+            }}
+            error={autoEndError}
+          />
+        </form>
+      </Modal>
+
       <ConfirmDialog
         open={pendingClearStep !== null}
         title={clearModalTitle}
@@ -847,6 +1437,29 @@ export function DashboardPage() {
           if (pendingClearStep) void executeClearStep(pendingClearStep);
         }}
         onCancel={() => setPendingClearStep(null)}
+      />
+
+      <SnackBreakModal
+        open={snackModalOpen}
+        onClose={() => {
+          setSnackModalOpen(false);
+          setSnackModalError('');
+        }}
+        snackBreakMode={snackBreakMode}
+        snackBreakMinutes={snackBreakMinutes}
+        events={events}
+        snackBreaks={snackBreaks}
+        activeSnack={activeSnack}
+        remainingSeconds={snackRemainingSeconds}
+        locked={locked}
+        submitting={submitting}
+        timeFormat={timeFormat}
+        errorMessage={snackModalError}
+        onStartSnack={handleStartSnackBreak}
+        onStopSnack={handleStopSnackBreak}
+        onUpdateSnack={handleUpdateSnackBreak}
+        onDeleteSnack={handleDeleteSnackBreak}
+        onClearError={() => setSnackModalError('')}
       />
     </div>
   );

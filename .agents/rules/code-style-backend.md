@@ -32,7 +32,7 @@ Router  ->  Controller  ->  Service  ->  Repository  ->  Prisma Client (PostgreS
 
 ## Multi-User Isolation (`userId` Ownership)
 
-- Every user-owned resource (`WorkSchedule`, `WorkSession`, `TimeOffEntry`, `Session`) MUST be scoped by `userId`.
+- Every user-owned resource (`WorkSchedule`, `WorkSession`, `TimeOffEntry`, `SnackBreakEntry`, `AuditLog`, `Session`) MUST be scoped by `userId` (including repository `updateMany`/`deleteMany` predicates — avoid bare `{ id }` mutations).
 - `userId` is ALWAYS taken from the verified session (`req.userId`), NEVER trusted from request body, query params, or URL params.
 - Accessing or modifying another user's resource MUST throw `NotFoundError` (do not leak existence across users with `403`).
 
@@ -45,6 +45,7 @@ Router  ->  Controller  ->  Service  ->  Repository  ->  Prisma Client (PostgreS
   - `ConflictError` -> HTTP `409`
 - Validation and error messages must be clear, specific, and actionable (e.g., `"Lunch duration must be at least 60 minutes."`, `"Start time must be earlier than lunch time."`).
 - Validate all external inputs at module boundaries (e.g., `zod` schemas or explicit typed validators) before calling services.
+- Never rely on implicit JS coercion (`Number(raw)`, `RegExp.test(raw)`) — always verify `typeof raw === 'string'` or `typeof raw === 'number' && Number.isInteger(raw)` explicitly before parsing, and enforce strict ISO-8601 format + reasonable `workDate` proximity on work event timestamps.
 
 ## Database & Prisma Conventions
 
@@ -52,6 +53,8 @@ Router  ->  Controller  ->  Service  ->  Repository  ->  Prisma Client (PostgreS
 - Models in `PascalCase` (`User`, `WorkSession`, `TimeOffEntry`, `WorkSchedule`, `Session`); fields in `camelCase` in Prisma mapped cleanly (or explicit `@map` if snake_case SQL columns are chosen — stay 100% consistent).
 - Always define explicit `onDelete` behavior (`Cascade` for user-owned child rows) and composite indexes matching real queries (`@@unique([userId, workDate])`, `@@index([userId, workDate])`).
 - Store timestamps in UTC (`DateTime` / `TIMESTAMPTZ`) and convert/interpret against the user's configured `WorkSchedule.timezone` in domain services.
+- For multi-table mutations or domain changes paired with `AuditLog` writes, wrap service execution in `ITransactionManager` (`PrismaTransactionManager` in production, `PassthroughTransactionManager` when mocked repositories are injected in unit tests) and accept optional `tx?: Prisma.TransactionClient` in repository methods so services stay testable without importing `prisma` directly.
+- Avoid redundant pre-reads with relation joins when a single conditional `updateMany` suffices (e.g., `recordLastActivity`), and avoid trailing `findFirst` re-reads after `updateMany` when the caller discards the entity.
 
 ## Control Flow & TypeScript
 

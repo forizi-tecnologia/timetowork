@@ -66,6 +66,29 @@ describe('Auth UI helper components', () => {
         screen.getByRole('button', { name: 'Mudar idioma para Inglês (EUA)' }),
       ).toHaveTextContent('PT-BR');
     });
+
+    it('should open circular flag menu downward and switch locale when selecting an option', async () => {
+      const user = userEvent.setup();
+      storage.setItem(LOCALE_STORAGE_KEY, 'en-US');
+
+      render(
+        <I18nProvider>
+          <LanguageToggle variant="flag-menu" />
+        </I18nProvider>,
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Language' }));
+
+      const ptOption = screen.getByRole('menuitemradio', { name: 'Português (BR)' });
+      const enOption = screen.getByRole('menuitemradio', { name: 'English (US)' });
+      expect(enOption).toHaveAttribute('aria-checked', 'true');
+      expect(ptOption).toHaveAttribute('aria-checked', 'false');
+
+      await user.click(ptOption);
+
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Idioma' })).toBeInTheDocument();
+    });
   });
 
   describe('PasswordInput', () => {

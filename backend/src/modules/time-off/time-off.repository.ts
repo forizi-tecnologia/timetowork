@@ -1,4 +1,4 @@
-import type { TimeOffEntry, WorkSession } from '@prisma/client';
+import type { Prisma, TimeOffEntry, WorkSession } from '@prisma/client';
 import { prisma } from '../../shared/database/prisma';
 
 export interface CreateTimeOffData {
@@ -20,19 +20,32 @@ export type TimeOffWithSession = TimeOffEntry & {
 };
 
 export interface ITimeOffRepository {
-  create(data: CreateTimeOffData): Promise<TimeOffEntry>;
-  findByIdForUser(id: string, userId: string): Promise<TimeOffWithSession | null>;
-  update(id: string, data: UpdateTimeOffData): Promise<TimeOffEntry>;
-  deleteById(id: string): Promise<void>;
+  create(data: CreateTimeOffData, tx?: Prisma.TransactionClient): Promise<TimeOffEntry>;
+  findByIdForUser(
+    id: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<TimeOffWithSession | null>;
+  update(
+    id: string,
+    userId: string,
+    data: UpdateTimeOffData,
+    tx?: Prisma.TransactionClient,
+  ): Promise<TimeOffEntry | null>;
+  deleteById(id: string, userId: string, tx?: Prisma.TransactionClient): Promise<void>;
 }
 
 export class TimeOffRepository implements ITimeOffRepository {
-  async create(data: CreateTimeOffData): Promise<TimeOffEntry> {
-    return prisma.timeOffEntry.create({ data });
+  async create(data: CreateTimeOffData, tx?: Prisma.TransactionClient): Promise<TimeOffEntry> {
+    return (tx ?? prisma).timeOffEntry.create({ data });
   }
 
-  async findByIdForUser(id: string, userId: string): Promise<TimeOffWithSession | null> {
-    return prisma.timeOffEntry.findFirst({
+  async findByIdForUser(
+    id: string,
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<TimeOffWithSession | null> {
+    return (tx ?? prisma).timeOffEntry.findFirst({
       where: { id, userId },
       include: {
         workSession: {
@@ -46,16 +59,28 @@ export class TimeOffRepository implements ITimeOffRepository {
     });
   }
 
-  async update(id: string, data: UpdateTimeOffData): Promise<TimeOffEntry> {
-    return prisma.timeOffEntry.update({
-      where: { id },
+  async update(
+    id: string,
+    userId: string,
+    data: UpdateTimeOffData,
+    tx?: Prisma.TransactionClient,
+  ): Promise<TimeOffEntry | null> {
+    const client = tx ?? prisma;
+    const result = await client.timeOffEntry.updateMany({
+      where: { id, userId },
       data,
+    });
+
+    if (result.count === 0) return null;
+
+    return client.timeOffEntry.findFirst({
+      where: { id, userId },
     });
   }
 
-  async deleteById(id: string): Promise<void> {
-    await prisma.timeOffEntry.delete({
-      where: { id },
+  async deleteById(id: string, userId: string, tx?: Prisma.TransactionClient): Promise<void> {
+    await (tx ?? prisma).timeOffEntry.deleteMany({
+      where: { id, userId },
     });
   }
 }

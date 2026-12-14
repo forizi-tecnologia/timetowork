@@ -36,4 +36,24 @@ export class WorkSessionController {
     const session = await this.sessionService.clearEventCascade(userId, workDate, eventKey);
     res.status(200).json(session);
   };
+
+  recordActivity = async (req: Request, res: Response): Promise<void> => {
+    const userId = requireUserId(req);
+    const workDate = String(req.params.workDate ?? '');
+    await this.sessionService.recordActivity(userId, workDate);
+    res.status(204).send();
+  };
+
+  reconcileAutoEnd = async (req: Request, res: Response): Promise<void> => {
+    const userId = requireUserId(req);
+    const result = await this.sessionService.reconcileAutoEnd(userId);
+    res.status(200).json(result);
+  };
+
+  confirmAutoEnd = async (req: Request, res: Response): Promise<void> => {
+    const userId = requireUserId(req);
+    const workDate = String(req.params.workDate ?? '');
+    const session = await this.sessionService.confirmAutoEnd(userId, workDate);
+    res.status(200).json(session);
+  };
 }

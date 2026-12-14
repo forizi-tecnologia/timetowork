@@ -12,6 +12,16 @@ enum ScheduleType {
   SPLIT
 }
 
+enum SnackBreakMode {
+  TWO_PERIODS
+  SINGLE_PERIOD
+}
+
+enum SnackPeriod {
+  MORNING
+  AFTERNOON
+}
+
 model User {
   id                  String               @id @default(uuid()) @db.Uuid
   email               String               @unique @db.VarChar(254)
@@ -26,6 +36,8 @@ model User {
   workSchedule        WorkSchedule?
   workSessions        WorkSession[]
   timeOffs            TimeOffEntry[]
+  snackBreaks         SnackBreakEntry[]
+  auditLogs           AuditLog[]
   errorLogs           ErrorLog[]
 }
 
@@ -60,50 +72,91 @@ model WorkSchedule {
   timezone             String       @default("America/Sao_Paulo")
   scheduleType         ScheduleType @default(SPLIT)
   workingDays          Int[]        @default([1, 2, 3, 4, 5])
-  expectedStartTime    String       @default("08:30")
+  expectedStartTime    String       @default("09:00")
   expectedLunchStart   String?      @default("13:00")
   expectedLunchEnd     String?      @default("14:00")
-  expectedEndTime      String       @default("17:30")
+  expectedEndTime      String       @default("18:00")
   expectedDailyMinutes Int          @default(480)
-  minLunchMinutes      Int          @default(60)
-  minOvertimeMinutes   Int          @default(12)
-  minOwedMinutes       Int          @default(12)
+  minLunchMinutes      Int            @default(60)
+  snackBreakMode       SnackBreakMode @default(TWO_PERIODS)
+  snackBreakMinutes    Int            @default(15)
+  minOvertimeMinutes   Int            @default(12)
+  minOwedMinutes       Int            @default(12)
   createdAt            DateTime     @default(now()) @db.Timestamptz()
   updatedAt            DateTime     @updatedAt @db.Timestamptz()
   user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model WorkSession {
-  id         String         @id @default(uuid()) @db.Uuid
-  userId     String         @db.Uuid
-  workDate   DateTime       @db.Date
-  startTime  DateTime?      @db.Timestamptz()
-  lunchTime  DateTime?      @db.Timestamptz()
-  returnTime DateTime?      @db.Timestamptz()
-  endTime    DateTime?      @db.Timestamptz()
-  notes      String?
-  createdAt  DateTime       @default(now()) @db.Timestamptz()
-  updatedAt  DateTime       @updatedAt @db.Timestamptz()
-  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  timeOffs   TimeOffEntry[]
+  id                 String            @id @default(uuid()) @db.Uuid
+  userId             String            @db.Uuid
+  workDate           DateTime          @db.Date
+  startTime          DateTime?         @db.Timestamptz()
+  lunchTime          DateTime?         @db.Timestamptz()
+  returnTime         DateTime?         @db.Timestamptz()
+  endTime            DateTime?         @db.Timestamptz()
+  lastActivityAt     DateTime?         @db.Timestamptz()
+  autoEnded          Boolean           @default(false)
+  autoEndConfirmedAt DateTime?         @db.Timestamptz()
+  notes              String?
+  createdAt          DateTime          @default(now()) @db.Timestamptz()
+  updatedAt          DateTime          @updatedAt @db.Timestamptz()
+  user               User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeOffs           TimeOffEntry[]
+  snackBreaks        SnackBreakEntry[]
 
   @@unique([userId, workDate])
+  @@index([userId, autoEnded, autoEndConfirmedAt])
+}
+
+model SnackBreakEntry {
+  id            String        @id @default(uuid()) @db.Uuid
+  workSessionId String        @db.Uuid
+  userId        String        @db.Uuid
+  period        SnackPeriod
+  startTime     DateTime      @db.Timestamptz()
+  endTime       DateTime?     @db.Timestamptz()
+  createdAt     DateTime      @default(now()) @db.Timestamptz()
+  updatedAt     DateTime      @updatedAt @db.Timestamptz()
+  workSession   WorkSession   @relation(fields: [workSessionId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timeOffEntry  TimeOffEntry?
+
+  @@unique([workSessionId, period])
+  @@index([userId])
 }
 
 model TimeOffEntry {
-  id            String      @id @default(uuid()) @db.Uuid
-  workSessionId String      @db.Uuid
-  userId        String      @db.Uuid
-  startTime     DateTime    @db.Timestamptz()
-  endTime       DateTime    @db.Timestamptz()
-  reason        String?
-  createdAt     DateTime    @default(now()) @db.Timestamptz()
-  updatedAt     DateTime    @updatedAt @db.Timestamptz()
-  workSession   WorkSession @relation(fields: [workSessionId], references: [id], onDelete: Cascade)
-  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                String           @id @default(uuid()) @db.Uuid
+  workSessionId     String           @db.Uuid
+  userId            String           @db.Uuid
+  snackBreakEntryId String?          @unique @db.Uuid
+  startTime         DateTime         @db.Timestamptz()
+  endTime           DateTime         @db.Timestamptz()
+  reason            String?
+  createdAt         DateTime         @default(now()) @db.Timestamptz()
+  updatedAt         DateTime         @updatedAt @db.Timestamptz()
+  workSession       WorkSession      @relation(fields: [workSessionId], references: [id], onDelete: Cascade)
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  snackBreakEntry   SnackBreakEntry? @relation(fields: [snackBreakEntryId], references: [id], onDelete: SetNull)
 
   @@index([workSessionId])
   @@index([userId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  entityType String   @db.VarChar(50)
+  entityId   String   @db.Uuid
+  action     String   @db.VarChar(40)
+  beforeData Json?
+  afterData  Json?
+  createdAt  DateTime @default(now()) @db.Timestamptz()
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([entityType, entityId])
 }
 
 model ErrorLog {

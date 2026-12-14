@@ -34,7 +34,8 @@ Validation checks applied on creation and manual editing (only comparing events 
 2. `lunchTime`: must be strictly later than `startTime` (if set) and strictly earlier than `returnTime` and `endTime` (if set).
 3. `returnTime`: must be strictly later than `lunchTime` (if set) and `startTime` (if set), strictly earlier than `endTime` (if set), AND `(returnTime - lunchTime) >= minLunchMinutes`.
 4. `endTime`: must be strictly later than `startTime`, `lunchTime`, and `returnTime` (whichever exist).
-5. Editing any field re-validates against all existing fields in the `WorkSession` and all existing `TimeOffEntry` records for that session.
+5. Editing any field re-validates against all existing fields in the `WorkSession`, all existing `TimeOffEntry` records, and all existing `SnackBreakEntry` records for that session (disallowing setting `endTime` while a snack break is active via `SNACK_ACTIVE_BEFORE_WORK_END`).
+6. All submitted timestamps must use strict ISO-8601 format and fall within `[workDate - 2 days, workDate + 3 days)` to accommodate all IANA timezones while rejecting out-of-range dates.
 
 ## Example Validation Error Messages
 
@@ -51,3 +52,27 @@ Validation checks applied on creation and manual editing (only comparing events 
 - **Manual entry / edit**: Allows setting or correcting any timestamp for a workday; validates all chronological constraints and time-off boundaries before persisting.
 - **Localization & Error Codes**: All UI labels, validation messages, and backend `SESSION_*` error codes render in `en-US` and `pt-BR` via `I18nContext`.
 - **Feedback**: `"Time entry saved."` / `"Work session updated."` (and localized equivalents in `pt-BR`).
+
+## Snack Break Routine (`SnackBreakEntry`)
+
+- **Periods & Schedule Allowance**:
+  - Each `WorkSession` supports period-scoped paid snack breaks (`MORNING` before `lunchTime`, `AFTERNOON` when `returnTime` is registered and `endTime` is null).
+  - Controlled by `WorkSchedule.snackBreakMode` (`TWO_PERIODS`: max 1 `MORNING` + 1 `AFTERNOON`; `SINGLE_PERIOD`: max 1 per workday across either period) and `WorkSchedule.snackBreakMinutes` (default `15`, `0..120`).
+  - Only one active (`endTime === null`) snack break can run at a time.
+- **Persistent Countdown & Date Anchoring**: `POST /api/sessions/:workDate/snack-breaks/start` anchors timestamps to the selected `workDate` (both on frontend for non-today dates and on backend via schedule timezone) and stores `startTime` in PostgreSQL (`SnackBreakEntry`), allowing the UI countdown (`MM:SS`) to run across modal minimization and page reloads until `POST /api/sessions/:workDate/snack-breaks/:id/stop`. Manually selected non-today dashboard dates also persist across refreshes (`ttw_selected_work_date`) until returned to today.
+- **Period Boundaries, Reclassification & Clearing**:
+  - Snack breaks cannot start before the active period start, cannot overlap existing `TimeOffEntry` intervals, and must stay within their period bounds (`startTime..lunchTime` for `MORNING`, `returnTime..endTime` for `AFTERNOON`, raising `SNACK_AFTER_WORK_START`, `SNACK_MORNING_BEFORE_LUNCH`, `SNACK_AFTERNOON_AFTER_RETURN`, or `SNACK_BEFORE_WORK_END`).
+  - Editing a snack break via `PATCH /api/snack-breaks/:id` automatically reclassifies its `period` (`MORNING` <-> `AFTERNOON`) when moved into a free period window, and opening the snack modal notifies via floating toast when the morning allowance is already used (`morning_used`).
+  - Clearing `WorkSession` events cascades cleanly inside the transaction: clearing `Return` or `Lunch` clears afternoon/lunch and snack entries in affected scope (`DELETE` on `WorkSession` cascades to `SnackBreakEntry`), and `clearEventCascade` records `AuditLog` (`DELETE`) entries for removed `SnackBreakEntry` and snack-linked `TimeOffEntry` rows.
+
+## Smart Auto-End Routine
+
+- **Exit Activity Tracking (`POST /api/sessions/:workDate/activity`)**:
+  - While a session has `startTime`, `lunchTime`, and `returnTime` registered without `endTime`, the frontend dispatches lightweight `keepalive` beacons on `pagehide` and `visibilitychange` (`hidden`, throttled at `>= 15s`) so the backend stamps `WorkSession.lastActivityAt` via a single conditional `updateMany` (`returnTime < lastActivityAt`).
+  - Returning to the app on the same day keeps the workday open normally (avoiding premature day closure on mid-afternoon tab restarts).
+- **Next-Day Reconciliation (`POST /api/sessions/auto-end/reconcile`)**:
+  - On dashboard initialization, prior-day sessions (`workDate < today` in `WorkSchedule.timezone`) having the first 3 timestamps and `endTime === null` are completed automatically (`autoEnded = true`, `autoEndConfirmedAt = null`).
+  - Uses `lastActivityAt` when present and after `returnTime`, falling back to calculated `expectedFinish`, while clamping above chronological floor bounds (`returnTime + 60s`, any `TimeOffEntry.endTime`, and any closed `SnackBreakEntry.endTime`).
+- **Confirmation & Direct Editing (`POST /api/sessions/:workDate/auto-end/confirm`)**:
+  - Sessions closed manually or via Quick Punch have `autoEnded = false` and never trigger next-day banners.
+  - Pending auto-ended sessions render `AutoEndBanner` on the dashboard with **Confirm** (sets `autoEndConfirmedAt`, dismisses banner, refreshes balance) and **Edit** (opens a direct `Modal` for that `workDate` without switching the active calendar date or manually unlocking; saving via `PUT /api/sessions/:workDate` sets `autoEnded = false` and `autoEndConfirmedAt`).

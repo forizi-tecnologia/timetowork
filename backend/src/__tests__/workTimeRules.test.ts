@@ -2,6 +2,8 @@ import { ValidationError } from '../shared/errors/AppError';
 import {
   calculateDayAdjustedBalanceMinutes,
   parseMonthRange,
+  parseOptionalTimestamp,
+  parseRequiredTimestamp,
   parseWorkDate,
   validateChronologicalEvents,
   validateTimeOffBounds,
@@ -104,6 +106,31 @@ describe('workTimeRules', () => {
       const range = parseMonthRange('2026-02');
       expect(range.startDate.toISOString()).toBe('2026-02-01T00:00:00.000Z');
       expect(range.endDate.toISOString()).toBe('2026-02-28T00:00:00.000Z');
+    });
+  });
+
+  describe('parseOptionalTimestamp / parseRequiredTimestamp', () => {
+    const workDate = parseWorkDate('2026-12-09');
+
+    it('should accept ISO-8601 timestamps within 2 days of workDate', () => {
+      const parsed = parseRequiredTimestamp('2026-12-09T12:00:00.000Z', 'Start time', workDate);
+      expect(parsed.toISOString()).toBe('2026-12-09T12:00:00.000Z');
+      expect(parseOptionalTimestamp(null, 'End time', workDate)).toBeNull();
+    });
+
+    it('should reject non-ISO timestamps, rollover calendar dates, and distant dates', () => {
+      expect(() =>
+        parseRequiredTimestamp('December 9, 2026 12:00:00', 'Start time', workDate),
+      ).toThrow(ValidationError);
+      expect(() =>
+        parseRequiredTimestamp('2026-02-30T12:00:00Z', 'Start time', workDate),
+      ).toThrow(ValidationError);
+      expect(() =>
+        parseOptionalTimestamp('1970-01-01T12:00:00.000Z', 'Start time', workDate),
+      ).toThrow(ValidationError);
+      expect(() =>
+        parseOptionalTimestamp('2099-01-01T12:00:00.000Z', 'End time', workDate),
+      ).toThrow(ValidationError);
     });
   });
 });

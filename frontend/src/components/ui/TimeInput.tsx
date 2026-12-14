@@ -6,6 +6,7 @@ import {
   type ChangeEvent,
   type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
 } from 'react';
 import type { TimeFormat } from '@/hooks/usePreferences';
 
@@ -129,6 +130,8 @@ export function TimeInput({
   const baseId = id ?? generatedId;
   const hourInputRef = useRef<HTMLInputElement>(null);
   const minuteInputRef = useRef<HTMLInputElement>(null);
+  const pointerFocusingRef = useRef(false);
+  const suppressNextMouseUpRef = useRef(false);
 
   const [draft, setDraft] = useState<ParsedDraft>(() => parseValueToDraft(value, timeFormat));
   const draftRef = useRef<ParsedDraft>(draft);
@@ -152,6 +155,12 @@ export function TimeInput({
     if (!autoFocus) return;
 
     const frame = window.requestAnimationFrame(() => {
+      if (
+        document.activeElement === hourInputRef.current ||
+        document.activeElement === minuteInputRef.current
+      )
+        return;
+
       hourInputRef.current?.focus();
       hourInputRef.current?.select();
     });
@@ -216,11 +225,42 @@ export function TimeInput({
   }
 
   function handleMinuteChange(event: ChangeEvent<HTMLInputElement>): void {
+    const prevMinute = draftRef.current.minute;
     const digits = event.target.value.replace(/\D/g, '').slice(0, 2);
     commitDraft({ ...draftRef.current, minute: digits });
+
+    if (prevMinute.length > 0 && digits === '') {
+      hourInputRef.current?.focus();
+      hourInputRef.current?.select();
+    }
+  }
+
+  function handleSegmentMouseDown(): void {
+    pointerFocusingRef.current = true;
+  }
+
+  function handleSegmentFocus(event: FocusEvent<HTMLInputElement>): void {
+    const input = event.currentTarget;
+
+    if (input.value.length > 0) {
+      input.select();
+
+      if (pointerFocusingRef.current) suppressNextMouseUpRef.current = true;
+    }
+
+    pointerFocusingRef.current = false;
+  }
+
+  function handleSegmentMouseUp(event: MouseEvent<HTMLInputElement>): void {
+    if (!suppressNextMouseUpRef.current) return;
+
+    event.preventDefault();
+    suppressNextMouseUpRef.current = false;
   }
 
   function handleHourBlur(event: FocusEvent<HTMLInputElement>): void {
+    pointerFocusingRef.current = false;
+    suppressNextMouseUpRef.current = false;
     const current = event.target.value.replace(/\D/g, '').slice(0, 2);
 
     if (!current) return;
@@ -231,6 +271,8 @@ export function TimeInput({
   }
 
   function handleMinuteBlur(event: FocusEvent<HTMLInputElement>): void {
+    pointerFocusingRef.current = false;
+    suppressNextMouseUpRef.current = false;
     const current = event.target.value.replace(/\D/g, '').slice(0, 2);
     const { min, max } = HOUR_RANGE_BY_FORMAT[timeFormat];
 
@@ -252,6 +294,17 @@ export function TimeInput({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (
+      event.key === 'Backspace' &&
+      event.currentTarget === minuteInputRef.current &&
+      draftRef.current.minute === ''
+    ) {
+      event.preventDefault();
+      hourInputRef.current?.focus();
+      hourInputRef.current?.select();
+      return;
+    }
+
     if (event.key !== 'Enter') return;
 
     const { hour, minute, period } = draftRef.current;
@@ -322,6 +375,9 @@ export function TimeInput({
             aria-describedby={describedBy}
             value={draft.hour}
             onChange={handleHourChange}
+            onMouseDown={handleSegmentMouseDown}
+            onFocus={handleSegmentFocus}
+            onMouseUp={handleSegmentMouseUp}
             onBlur={handleHourBlur}
             onKeyDown={handleKeyDown}
             className="w-9 bg-transparent py-0.5 text-center text-sm font-medium tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed disabled:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
@@ -339,6 +395,9 @@ export function TimeInput({
             aria-invalid={Boolean(error)}
             value={draft.minute}
             onChange={handleMinuteChange}
+            onMouseDown={handleSegmentMouseDown}
+            onFocus={handleSegmentFocus}
+            onMouseUp={handleSegmentMouseUp}
             onBlur={handleMinuteBlur}
             onKeyDown={handleKeyDown}
             className="w-9 bg-transparent py-0.5 text-center text-sm font-medium tabular-nums text-slate-900 placeholder:text-slate-400 focus:outline-none disabled:cursor-not-allowed disabled:text-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
