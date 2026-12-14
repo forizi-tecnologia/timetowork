@@ -91,8 +91,8 @@ export function parseRequiredTimestamp(raw: unknown, fieldLabel: string): Date {
   return parsed;
 }
 
-export function isValidHHMM(value: string): boolean {
-  return HHMM_PATTERN.test(value);
+export function isValidHHMM(value: unknown): value is string {
+  return typeof value === 'string' && HHMM_PATTERN.test(value);
 }
 
 export function formatMinutesLabel(minutes: number): string {
@@ -229,6 +229,51 @@ export function validateTimeOffBounds(
         'TIME_OFF_OVERLAPS_EXISTING',
       );
   }
+}
+
+export interface SnackBreakBoundCandidate {
+  period: 'MORNING' | 'AFTERNOON';
+  startTime: Date;
+  endTime: Date | null;
+}
+
+export function validateSnackBreakBounds(
+  candidate: SnackBreakBoundCandidate,
+  sessionEvents: ChronologicalEvents,
+): void {
+  if (sessionEvents.endTime && candidate.endTime === null)
+    throw new ValidationError(
+      'Stop active snack break before registering workday end time.',
+      'SNACK_ACTIVE_BEFORE_WORK_END',
+    );
+
+  const checkEnd = candidate.endTime ?? candidate.startTime;
+
+  if (candidate.period === 'MORNING') {
+    if (!sessionEvents.startTime || candidate.startTime.getTime() < sessionEvents.startTime.getTime())
+      throw new ValidationError(
+        'Snack break must start after workday start time.',
+        'SNACK_AFTER_WORK_START',
+      );
+
+    if (sessionEvents.lunchTime && checkEnd.getTime() > sessionEvents.lunchTime.getTime())
+      throw new ValidationError(
+        'Morning snack break must finish before lunch time.',
+        'SNACK_MORNING_BEFORE_LUNCH',
+      );
+  } else {
+    if (!sessionEvents.returnTime || candidate.startTime.getTime() < sessionEvents.returnTime.getTime())
+      throw new ValidationError(
+        'Afternoon snack break must start after lunch return.',
+        'SNACK_AFTERNOON_AFTER_RETURN',
+      );
+  }
+
+  if (sessionEvents.endTime && checkEnd.getTime() > sessionEvents.endTime.getTime())
+    throw new ValidationError(
+      'Snack break must finish before workday end time.',
+      'SNACK_BEFORE_WORK_END',
+    );
 }
 
 export function calculateDayAdjustedBalanceMinutes(

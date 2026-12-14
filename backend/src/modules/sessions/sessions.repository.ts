@@ -53,7 +53,7 @@ export interface IWorkSessionRepository {
     sessionId: string,
     userId: string,
     endTime: Date,
-  ): Promise<WorkSessionWithTimeOffs | null>;
+  ): Promise<boolean>;
   confirmAutoEnd(
     userId: string,
     workDate: Date,
@@ -247,7 +247,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
     sessionId: string,
     userId: string,
     endTime: Date,
-  ): Promise<WorkSessionWithTimeOffs | null> {
+  ): Promise<boolean> {
     const result = await prisma.workSession.updateMany({
       where: {
         id: sessionId,
@@ -261,12 +261,7 @@ export class WorkSessionRepository implements IWorkSessionRepository {
       },
     });
 
-    if (result.count === 0) return null;
-
-    return prisma.workSession.findFirst({
-      where: { id: sessionId, userId },
-      include: SESSION_RELATIONS_INCLUDE,
-    });
+    return result.count > 0;
   }
 
   async confirmAutoEnd(

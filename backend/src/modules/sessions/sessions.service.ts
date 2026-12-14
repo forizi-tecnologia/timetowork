@@ -11,6 +11,7 @@ import {
   parseOptionalTimestamp,
   parseWorkDate,
   validateChronologicalEvents,
+  validateSnackBreakBounds,
   validateTimeOffBounds,
   type ChronologicalEvents,
   type WorkEventKey,
@@ -212,6 +213,15 @@ export class WorkSessionService {
           { id: timeOff.id, startTime: timeOff.startTime, endTime: timeOff.endTime },
           mergedEvents,
           existing.timeOffs,
+        );
+      }
+    }
+
+    if (existing?.snackBreaks && existing.snackBreaks.length > 0) {
+      for (const snack of existing.snackBreaks) {
+        validateSnackBreakBounds(
+          { period: snack.period, startTime: snack.startTime, endTime: snack.endTime },
+          mergedEvents,
         );
       }
     }

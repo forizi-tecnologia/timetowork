@@ -37,12 +37,12 @@ function parseNonNegativeMinutes(
   fieldLabel: string,
   errorCode: string,
 ): number {
-  const resolved = raw === undefined ? fallback : Number(raw);
+  if (raw === undefined) return fallback;
 
-  if (!Number.isInteger(resolved) || resolved < 0 || resolved > max)
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 0 || raw > max)
     throw new ValidationError(`${fieldLabel} must be between 0 and ${max} minutes.`, errorCode);
 
-  return resolved;
+  return raw;
 }
 
 export class WorkScheduleService {
@@ -92,20 +92,23 @@ export class WorkScheduleService {
         'SCHEDULE_WORKING_DAYS_INVALID',
       );
 
-    const expectedStartTime = payload.expectedStartTime ?? '';
-    const expectedEndTime = payload.expectedEndTime ?? '';
+    const rawStartTime: unknown = payload.expectedStartTime;
+    const rawEndTime: unknown = payload.expectedEndTime;
 
-    if (!isValidHHMM(expectedStartTime))
+    if (!isValidHHMM(rawStartTime))
       throw new ValidationError(
         'Expected start time must be formatted as HH:MM.',
         'SCHEDULE_INVALID_START_TIME',
       );
 
-    if (!isValidHHMM(expectedEndTime))
+    if (!isValidHHMM(rawEndTime))
       throw new ValidationError(
         'Expected end time must be formatted as HH:MM.',
         'SCHEDULE_INVALID_END_TIME',
       );
+
+    const expectedStartTime = rawStartTime;
+    const expectedEndTime = rawEndTime;
 
     if (toMinutes(expectedStartTime) >= toMinutes(expectedEndTime))
       throw new ValidationError(
@@ -113,17 +116,20 @@ export class WorkScheduleService {
         'SCHEDULE_START_BEFORE_END',
       );
 
-    const expectedDailyMinutes = Number(payload.expectedDailyMinutes);
+    const rawDailyMinutes: unknown = payload.expectedDailyMinutes;
 
     if (
-      !Number.isInteger(expectedDailyMinutes) ||
-      expectedDailyMinutes < MIN_DAILY_MINUTES ||
-      expectedDailyMinutes > MAX_DAILY_MINUTES
+      typeof rawDailyMinutes !== 'number' ||
+      !Number.isInteger(rawDailyMinutes) ||
+      rawDailyMinutes < MIN_DAILY_MINUTES ||
+      rawDailyMinutes > MAX_DAILY_MINUTES
     )
       throw new ValidationError(
         `Expected daily working minutes must be between ${MIN_DAILY_MINUTES} and ${MAX_DAILY_MINUTES}.`,
         'SCHEDULE_INVALID_DAILY_MINUTES',
       );
+
+    const expectedDailyMinutes = rawDailyMinutes;
 
     const minLunchMinutes = parseNonNegativeMinutes(
       payload.minLunchMinutes,
@@ -166,21 +172,26 @@ export class WorkScheduleService {
       'SCHEDULE_INVALID_MIN_OWED',
     );
 
-    let expectedLunchStart: string | null = payload.expectedLunchStart ?? null;
-    let expectedLunchEnd: string | null = payload.expectedLunchEnd ?? null;
+    const rawLunchStart: unknown = payload.expectedLunchStart;
+    const rawLunchEnd: unknown = payload.expectedLunchEnd;
+    let expectedLunchStart: string | null = null;
+    let expectedLunchEnd: string | null = null;
 
     if (scheduleType === ScheduleType.SPLIT) {
-      if (!expectedLunchStart || !isValidHHMM(expectedLunchStart))
+      if (!isValidHHMM(rawLunchStart))
         throw new ValidationError(
           'Expected lunch start time is required for split schedules.',
           'SCHEDULE_LUNCH_START_REQUIRED',
         );
 
-      if (!expectedLunchEnd || !isValidHHMM(expectedLunchEnd))
+      if (!isValidHHMM(rawLunchEnd))
         throw new ValidationError(
           'Expected lunch end time is required for split schedules.',
           'SCHEDULE_LUNCH_END_REQUIRED',
         );
+
+      expectedLunchStart = rawLunchStart;
+      expectedLunchEnd = rawLunchEnd;
 
       if (toMinutes(expectedLunchStart) <= toMinutes(expectedStartTime))
         throw new ValidationError(

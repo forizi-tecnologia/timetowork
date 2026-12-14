@@ -81,7 +81,7 @@ function buildSessionRepo(session: WorkSessionWithTimeOffs | null): jest.Mocked<
     recordLastActivity: jest.fn().mockResolvedValue(undefined),
     findIncompleteBeforeDate: jest.fn().mockResolvedValue([]),
     findPendingAutoEndConfirmations: jest.fn().mockResolvedValue([]),
-    markAutoEnded: jest.fn().mockResolvedValue(null),
+    markAutoEnded: jest.fn().mockResolvedValue(false),
     confirmAutoEnd: jest.fn().mockResolvedValue(null),
   };
 }
@@ -741,5 +741,41 @@ describe('Snack Breaks & AuditLog routes', () => {
     expect(patchRes.status).toBe(200);
     expect(patchRes.body.snackBreak.period).toBe(SnackPeriod.MORNING);
     expect(patchRes.body.generatedTimeOff).toBeNull();
+  });
+
+  it('should bound rounded delay TimeOffEntry endTime to period bounds when stopping near lunchTime', async () => {
+    const activeSnack: SnackBreakEntry = {
+      id: SNACK_ID,
+      workSessionId: SESSION_ID,
+      userId: USER_ID,
+      period: SnackPeriod.MORNING,
+      startTime: new Date('2026-12-10T12:00:00.000Z'),
+      endTime: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const session = buildSession({
+      startTime: new Date('2026-12-10T11:00:00.000Z'),
+      lunchTime: new Date('2026-12-10T12:15:45.000Z'),
+    });
+    const snackRepo = buildSnackRepo([activeSnack], [], session);
+
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      sessionRepository: buildSessionRepo(session),
+      snackBreakRepository: snackRepo,
+      scheduleRepository: buildScheduleRepo(SnackBreakMode.TWO_PERIODS, 15),
+      auditLogRepository: buildAuditRepo(),
+    });
+
+    const stopRes = await request(app)
+      .post(`/api/sessions/2026-12-10/snack-breaks/${SNACK_ID}/stop`)
+      .send({ stopTime: '2026-12-10T12:15:30.000Z' });
+
+    expect(stopRes.status).toBe(200);
+    expect(stopRes.body.generatedTimeOff).toMatchObject({
+      startTime: '2026-12-10T12:15:00.000Z',
+      endTime: '2026-12-10T12:15:45.000Z',
+    });
   });
 });

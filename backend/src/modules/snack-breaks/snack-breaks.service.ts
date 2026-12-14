@@ -54,10 +54,13 @@ function normalizeDelayReason(raw: unknown): string | null {
 function buildDelayTimeOffInput(
   workSessionId: string,
   userId: string,
+  period: SnackPeriod,
   startTime: Date,
   endTime: Date,
   snackBreakMinutes: number,
   reason: string,
+  session: SnackBreakWithRelations['workSession'],
+  excludedSnackBreakId?: string,
 ): DelayTimeOffInput | null {
   const allowanceMs = snackBreakMinutes * 60_000;
   const elapsedMs = endTime.getTime() - startTime.getTime();
@@ -66,7 +69,31 @@ function buildDelayTimeOffInput(
 
   const excessMinutes = Math.max(1, Math.ceil((elapsedMs - allowanceMs) / 60_000));
   const delayStart = new Date(startTime.getTime() + allowanceMs);
-  const delayEnd = new Date(delayStart.getTime() + excessMinutes * 60_000);
+  const rawDelayEndMs = delayStart.getTime() + excessMinutes * 60_000;
+
+  let maxBoundMs = Infinity;
+
+  if (period === SnackPeriod.MORNING && session.lunchTime)
+    maxBoundMs = Math.min(maxBoundMs, session.lunchTime.getTime());
+
+  if (session.endTime)
+    maxBoundMs = Math.min(maxBoundMs, session.endTime.getTime());
+
+  for (const entry of session.timeOffs) {
+    if (excludedSnackBreakId && entry.snackBreakEntryId === excludedSnackBreakId) continue;
+
+    if (entry.startTime.getTime() >= endTime.getTime())
+      maxBoundMs = Math.min(maxBoundMs, entry.startTime.getTime());
+  }
+
+  const boundedDelayEndMs = Math.max(
+    endTime.getTime(),
+    Math.min(rawDelayEndMs, maxBoundMs),
+  );
+  const delayEnd = new Date(boundedDelayEndMs);
+
+  assertWithinPeriodBounds(period, delayStart, delayEnd, session);
+  assertNoTimeOffOverlap(delayStart, delayEnd, session.timeOffs, excludedSnackBreakId);
 
   return {
     workSessionId,
@@ -416,10 +443,13 @@ export class SnackBreakService {
     const delayTimeOff = buildDelayTimeOffInput(
       existing.workSessionId,
       userId,
+      existing.period,
       existing.startTime,
       stopTime,
       snackBreakMinutes,
       normalizedDelayReason ?? DEFAULT_DELAY_REASON,
+      existing.workSession,
+      existing.id,
     );
 
     const result = await this.snackBreakRepository.stopWithOptionalDelay(
@@ -504,18 +534,33 @@ export class SnackBreakService {
     const delayTimeOff = buildDelayTimeOffInput(
       existing.workSessionId,
       userId,
+      targetPeriod,
       startTime,
       endTime,
       snackBreakMinutes,
       reason,
+      existing.workSession,
+      existing.id,
     );
 
-    const result = await this.snackBreakRepository.updateWithOptionalDelay(
-      existing.id,
-      userId,
-      { period: targetPeriod, startTime, endTime },
-      delayTimeOff,
-    );
+    let result;
+
+    try {
+      result = await this.snackBreakRepository.updateWithOptionalDelay(
+        existing.id,
+        userId,
+        { period: targetPeriod, startTime, endTime },
+        delayTimeOff,
+      );
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')
+        throw new ConflictError(
+          `A snack break for the ${targetPeriod.toLowerCase()} period has already been used.`,
+          'SNACK_PERIOD_ALREADY_USED',
+        );
+
+      throw error;
+    }
 
     if (!result)
       throw new NotFoundError('Snack break entry not found.', 'SNACK_BREAK_NOT_FOUND');

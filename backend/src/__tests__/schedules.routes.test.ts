@@ -232,4 +232,43 @@ describe('Schedule routes (/api/schedule)', () => {
     expect(floatRes.body.code).toBe('SCHEDULE_INVALID_SNACK_MINUTES');
     expect(scheduleRepo.upsert).not.toHaveBeenCalled();
   });
+
+  it('should reject non-string HH:MM values and non-number coerced minutes with 400 instead of 500', async () => {
+    const scheduleRepo = buildScheduleRepo();
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: scheduleRepo,
+    });
+
+    const arrayTimeRes = await request(app)
+      .put('/api/schedule')
+      .send({
+        ...baseUpdatePayload(),
+        expectedStartTime: ['09:00'],
+      });
+
+    expect(arrayTimeRes.status).toBe(400);
+    expect(arrayTimeRes.body.code).toBe('SCHEDULE_INVALID_START_TIME');
+
+    const nullMinutesRes = await request(app)
+      .put('/api/schedule')
+      .send({
+        ...baseUpdatePayload(),
+        snackBreakMinutes: null,
+      });
+
+    expect(nullMinutesRes.status).toBe(400);
+    expect(nullMinutesRes.body.code).toBe('SCHEDULE_INVALID_SNACK_MINUTES');
+
+    const boolDailyRes = await request(app)
+      .put('/api/schedule')
+      .send({
+        ...baseUpdatePayload(),
+        expectedDailyMinutes: true,
+      });
+
+    expect(boolDailyRes.status).toBe(400);
+    expect(boolDailyRes.body.code).toBe('SCHEDULE_INVALID_DAILY_MINUTES');
+    expect(scheduleRepo.upsert).not.toHaveBeenCalled();
+  });
 });

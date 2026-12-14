@@ -28,7 +28,7 @@ import type { ITimeOffRepository } from './modules/time-off/time-off.repository'
 import { env } from './shared/config/env';
 import type { IEmailSender } from './shared/email/email.types';
 import { createErrorHandler, notFoundHandler } from './shared/middleware/errorHandler';
-import type { AuthRateLimitOptions } from './shared/middleware/rateLimit';
+import { createAuthRateLimiter, type AuthRateLimitOptions } from './shared/middleware/rateLimit';
 import {
   createRequireAdminMiddleware,
   createRequireAuthMiddleware,
@@ -67,6 +67,11 @@ export function createApp(deps: AppDependencies = {}): Express {
   const authRepository = deps.authRepository ?? new AuthRepository();
   const requireAuth = createRequireAuthMiddleware(authRepository, deps.resolveTestUserId);
   const requireAdmin = createRequireAdminMiddleware(authRepository, deps.resolveTestUserRules);
+  const apiRateLimiter = createAuthRateLimiter({
+    windowMs: 60_000,
+    limit: 120,
+    ...deps.rateLimitOptions,
+  });
 
   app.use('/api/health', createHealthRouter(deps.healthRepository));
   app.use(
@@ -79,9 +84,10 @@ export function createApp(deps: AppDependencies = {}): Express {
     }),
   );
 
-  app.use('/api/schedule', requireAuth, createScheduleRouter(deps.scheduleRepository));
+  app.use('/api/schedule', apiRateLimiter, requireAuth, createScheduleRouter(deps.scheduleRepository));
   app.use(
     '/api/sessions/:workDate/snack-breaks',
+    apiRateLimiter,
     requireAuth,
     createSessionSnackBreaksRouter(
       deps.snackBreakRepository,
@@ -92,6 +98,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   );
   app.use(
     '/api/sessions/:workDate/time-off',
+    apiRateLimiter,
     requireAuth,
     createSessionTimeOffRouter(
       deps.timeOffRepository,
@@ -101,11 +108,13 @@ export function createApp(deps: AppDependencies = {}): Express {
   );
   app.use(
     '/api/sessions',
+    apiRateLimiter,
     requireAuth,
     createSessionsRouter(deps.sessionRepository, deps.scheduleRepository),
   );
   app.use(
     '/api/snack-breaks',
+    apiRateLimiter,
     requireAuth,
     createSnackBreaksRouter(
       deps.snackBreakRepository,
@@ -116,6 +125,7 @@ export function createApp(deps: AppDependencies = {}): Express {
   );
   app.use(
     '/api/time-off',
+    apiRateLimiter,
     requireAuth,
     createTimeOffRouter(
       deps.timeOffRepository,
@@ -125,11 +135,13 @@ export function createApp(deps: AppDependencies = {}): Express {
   );
   app.use(
     '/api/reports',
+    apiRateLimiter,
     requireAuth,
     createReportsRouter(deps.sessionRepository, deps.scheduleRepository),
   );
   app.use(
     '/api/admin',
+    apiRateLimiter,
     requireAuth,
     requireAdmin,
     createAdminRouter(deps.adminRepository, deps.errorLogRepository),

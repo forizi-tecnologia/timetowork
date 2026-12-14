@@ -51,7 +51,7 @@ function buildEmptySessionRepo(): jest.Mocked<IWorkSessionRepository> {
     recordLastActivity: jest.fn().mockResolvedValue(undefined),
     findIncompleteBeforeDate: jest.fn().mockResolvedValue([]),
     findPendingAutoEndConfirmations: jest.fn().mockResolvedValue([]),
-    markAutoEnded: jest.fn().mockResolvedValue(null),
+    markAutoEnded: jest.fn().mockResolvedValue(false),
     confirmAutoEnd: jest.fn().mockResolvedValue(null),
   };
 }
@@ -712,13 +712,13 @@ function buildStatefulSessionRepo(
         session => session.id === sessionId && session.userId === userId && session.endTime === null,
       );
 
-      if (!found) return null;
+      if (!found) return false;
 
       found.endTime = endTime;
       found.autoEnded = true;
       found.autoEndConfirmedAt = null;
 
-      return cloneSession(found);
+      return true;
     }),
     confirmAutoEnd: jest.fn().mockImplementation(async (userId, workDate, confirmedAt) => {
       const targetTime = workDate.getTime();
@@ -1089,5 +1089,50 @@ describe('Smart Auto-End routes', () => {
     const reconcileRes = await request(app).post('/api/sessions/auto-end/reconcile');
     expect(reconcileRes.status).toBe(200);
     expect(reconcileRes.body.pendingConfirmations).toEqual([]);
+  });
+
+  it('PUT /api/sessions/:workDate rejects setting endTime with active snack break and validates completed snack bounds', async () => {
+    const activeSnackSession: WorkSessionWithTimeOffs = {
+      id: SESSION_ID,
+      userId: USER_ID,
+      workDate: new Date('2026-12-11T00:00:00.000Z'),
+      startTime: new Date('2026-12-11T11:00:00.000Z'),
+      lunchTime: new Date('2026-12-11T15:00:00.000Z'),
+      returnTime: new Date('2026-12-11T16:00:00.000Z'),
+      endTime: null,
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [],
+      snackBreaks: [
+        {
+          id: '44444444-4444-4444-8444-444444444444',
+          workSessionId: SESSION_ID,
+          userId: USER_ID,
+          period: SnackPeriod.AFTERNOON,
+          startTime: new Date('2026-12-11T17:00:00.000Z'),
+          endTime: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    };
+
+    const sessionRepo = buildStatefulSessionRepo([activeSnackSession]);
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+    });
+
+    const activeRes = await request(app)
+      .put('/api/sessions/2026-12-11')
+      .send({ endTime: '2026-12-11T20:00:00.000Z' });
+
+    expect(activeRes.status).toBe(400);
+    expect(activeRes.body.code).toBe('SNACK_ACTIVE_BEFORE_WORK_END');
   });
 });
