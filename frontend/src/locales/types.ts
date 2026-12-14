@@ -890,6 +890,7 @@ export interface TranslationSchema {
     SNACK_START_BEFORE_END: string;
     SNACK_AFTER_WORK_START: string;
     SNACK_BEFORE_WORK_END: string;
+    SNACK_ACTIVE_BEFORE_WORK_END: string;
     SNACK_OVERLAPS_LUNCH: string;
     SNACK_MORNING_BEFORE_LUNCH: string;
     SNACK_AFTERNOON_AFTER_RETURN: string;

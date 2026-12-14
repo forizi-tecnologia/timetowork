@@ -1029,6 +1029,7 @@ export const enUS: TranslationSchema = {
     SNACK_START_BEFORE_END: 'Snack break start time must be earlier than end time.',
     SNACK_AFTER_WORK_START: 'Snack break must occur after workday start time.',
     SNACK_BEFORE_WORK_END: 'Snack break must finish before workday end time.',
+    SNACK_ACTIVE_BEFORE_WORK_END: 'Stop active snack break before registering workday end time.',
     SNACK_OVERLAPS_LUNCH: 'Snack break cannot overlap with your lunch break.',
     SNACK_MORNING_BEFORE_LUNCH: 'Morning snack break must end before lunch time.',
     SNACK_AFTERNOON_AFTER_RETURN: 'Afternoon snack break must start after lunch return time.',

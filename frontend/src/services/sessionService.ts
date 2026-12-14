@@ -9,9 +9,11 @@ import type {
 import type { WorkEventKey } from '@/utils/timeTracking';
 import { apiClient } from './apiClient';
 
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '');
+
 async function sendActivityBeacon(workDate: string): Promise<void> {
   try {
-    await fetch(`/api/sessions/${encodeURIComponent(workDate)}/activity`, {
+    await fetch(`${API_BASE_URL}/sessions/${encodeURIComponent(workDate)}/activity`, {
       method: 'POST',
       credentials: 'include',
       keepalive: true,
@@ -51,7 +53,9 @@ export interface SnackBreakMutationResponse {
 
 export const sessionService = {
   async getByDate(workDate: string): Promise<WorkSessionDto> {
-    const response = await apiClient.get<WorkSessionDto>(`/sessions/${workDate}`);
+    const response = await apiClient.get<WorkSessionDto>(
+      `/sessions/${encodeURIComponent(workDate)}`,
+    );
     return response.data;
   },
 
@@ -66,20 +70,23 @@ export const sessionService = {
     workDate: string,
     payload: UpsertWorkSessionRequest,
   ): Promise<WorkSessionDto> {
-    const response = await apiClient.put<WorkSessionDto>(`/sessions/${workDate}`, payload);
+    const response = await apiClient.put<WorkSessionDto>(
+      `/sessions/${encodeURIComponent(workDate)}`,
+      payload,
+    );
     return response.data;
   },
 
   async clearEventCascade(workDate: string, eventKey: WorkEventKey): Promise<WorkSessionDto> {
     const response = await apiClient.delete<WorkSessionDto>(
-      `/sessions/${workDate}/events/${eventKey}`,
+      `/sessions/${encodeURIComponent(workDate)}/events/${encodeURIComponent(eventKey)}`,
     );
     return response.data;
   },
 
   async addTimeOff(workDate: string, payload: CreateTimeOffPayload): Promise<TimeOffEntryDto> {
     const response = await apiClient.post<TimeOffEntryDto>(
-      `/sessions/${workDate}/time-off`,
+      `/sessions/${encodeURIComponent(workDate)}/time-off`,
       payload,
     );
     return response.data;
@@ -89,12 +96,15 @@ export const sessionService = {
     entryId: string,
     payload: CreateTimeOffPayload,
   ): Promise<TimeOffEntryDto> {
-    const response = await apiClient.put<TimeOffEntryDto>(`/time-off/${entryId}`, payload);
+    const response = await apiClient.put<TimeOffEntryDto>(
+      `/time-off/${encodeURIComponent(entryId)}`,
+      payload,
+    );
     return response.data;
   },
 
   async removeTimeOff(entryId: string): Promise<void> {
-    await apiClient.delete(`/time-off/${entryId}`);
+    await apiClient.delete(`/time-off/${encodeURIComponent(entryId)}`);
   },
 
   async startSnackBreak(
@@ -102,7 +112,7 @@ export const sessionService = {
     payload?: StartSnackBreakPayload,
   ): Promise<{ snackBreak: SnackBreakEntryDto }> {
     const response = await apiClient.post<{ snackBreak: SnackBreakEntryDto }>(
-      `/sessions/${workDate}/snack-breaks/start`,
+      `/sessions/${encodeURIComponent(workDate)}/snack-breaks/start`,
       payload ?? {},
     );
     return response.data;
@@ -114,7 +124,7 @@ export const sessionService = {
     payload?: StopSnackBreakPayload,
   ): Promise<SnackBreakMutationResponse> {
     const response = await apiClient.post<SnackBreakMutationResponse>(
-      `/sessions/${workDate}/snack-breaks/${id}/stop`,
+      `/sessions/${encodeURIComponent(workDate)}/snack-breaks/${encodeURIComponent(id)}/stop`,
       payload ?? {},
     );
     return response.data;
@@ -125,14 +135,14 @@ export const sessionService = {
     payload: UpdateSnackBreakPayload,
   ): Promise<SnackBreakMutationResponse> {
     const response = await apiClient.patch<SnackBreakMutationResponse>(
-      `/snack-breaks/${id}`,
+      `/snack-breaks/${encodeURIComponent(id)}`,
       payload,
     );
     return response.data;
   },
 
   async removeSnackBreak(id: string): Promise<void> {
-    await apiClient.delete(`/snack-breaks/${id}`);
+    await apiClient.delete(`/snack-breaks/${encodeURIComponent(id)}`);
   },
 
   recordActivityBeacon(workDate: string): void {

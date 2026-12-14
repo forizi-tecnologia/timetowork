@@ -1029,6 +1029,7 @@ export const ptBR: TranslationSchema = {
     SNACK_START_BEFORE_END: 'O início do lanche deve ser anterior ao término.',
     SNACK_AFTER_WORK_START: 'O lanche deve ocorrer após o início do expediente.',
     SNACK_BEFORE_WORK_END: 'O lanche deve terminar antes da saída do expediente.',
+    SNACK_ACTIVE_BEFORE_WORK_END: 'Encerre o lanche em andamento antes de registrar a saída.',
     SNACK_OVERLAPS_LUNCH: 'O lanche não pode coincidir com o intervalo de almoço.',
     SNACK_MORNING_BEFORE_LUNCH: 'O lanche da manhã deve terminar antes do almoço.',
     SNACK_AFTERNOON_AFTER_RETURN: 'O lanche da tarde deve iniciar após o retorno do almoço.',
