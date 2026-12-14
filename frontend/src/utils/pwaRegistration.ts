@@ -12,6 +12,14 @@ export type RegisterSwFn = (options?: RegisterSwOptions) => unknown;
 const UPDATE_CHECK_INTERVAL_MS = 5 * 60_000;
 const FOCUS_THROTTLE_MS = 30_000;
 
+async function runUpdateCheck(registration: PwaRegistrationHandle): Promise<void> {
+  try {
+    await registration.update();
+  } catch {
+    // Ignore transient network or offline errors during background SW update checks
+  }
+}
+
 export function setupPwaAutoUpdate(
   registerSw: RegisterSwFn,
   onReload: () => void = () => window.location.reload(),
@@ -34,7 +42,7 @@ export function setupPwaAutoUpdate(
     if (now - lastUpdateCheckAt < FOCUS_THROTTLE_MS) return;
 
     lastUpdateCheckAt = now;
-    void activeRegistration.update();
+    void runUpdateCheck(activeRegistration);
   };
 
   const handleVisibilityChange = (): void => {
@@ -62,7 +70,7 @@ export function setupPwaAutoUpdate(
       lastUpdateCheckAt = Date.now();
       intervalId = window.setInterval(() => {
         lastUpdateCheckAt = Date.now();
-        void registration.update();
+        void runUpdateCheck(registration);
       }, UPDATE_CHECK_INTERVAL_MS);
     },
   });

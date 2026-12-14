@@ -80,4 +80,30 @@ describe('setupPwaAutoUpdate', () => {
     expect(reloadMock).not.toHaveBeenCalled();
     cleanup();
   });
+
+  it('should swallow offline or transient rejection errors from registration.update()', async () => {
+    const updateMock = vi.fn().mockRejectedValue(new Error('Network offline'));
+
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        controller: {},
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+
+    const cleanup = setupPwaAutoUpdate(
+      options => {
+        options?.onRegisteredSW?.('/sw.js', { update: updateMock });
+      },
+      vi.fn(),
+    );
+
+    vi.advanceTimersByTime(5 * 60_000);
+    await Promise.resolve();
+
+    expect(updateMock).toHaveBeenCalledTimes(1);
+    cleanup();
+  });
 });
