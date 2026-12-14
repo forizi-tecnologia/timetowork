@@ -15,6 +15,9 @@ export function createSessionsRouter(
   const controller = new WorkSessionController(service);
 
   router.get('/balance', controller.getBalance);
+  router.post('/auto-end/reconcile', controller.reconcileAutoEnd);
+  router.post('/:workDate/activity', controller.recordActivity);
+  router.post('/:workDate/auto-end/confirm', controller.confirmAutoEnd);
   router.get('/:workDate', controller.getByDate);
   router.put('/:workDate', controller.upsertByDate);
   router.delete('/:workDate/events/:eventKey', controller.clearEventCascade);

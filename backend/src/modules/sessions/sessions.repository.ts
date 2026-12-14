@@ -14,6 +14,9 @@ const SESSION_RELATIONS_INCLUDE = {
 
 export interface SaveWorkSessionData extends ChronologicalEvents {
   notes: string | null;
+  autoEnded?: boolean;
+  autoEndConfirmedAt?: Date | null;
+  lastActivityAt?: Date | null;
 }
 
 export interface IWorkSessionRepository {
@@ -40,6 +43,22 @@ export interface IWorkSessionRepository {
     clearTimeOffs: boolean,
     clearAfternoonSnack?: boolean,
   ): Promise<WorkSessionWithTimeOffs>;
+  recordLastActivity(userId: string, workDate: Date, lastActivityAt: Date): Promise<void>;
+  findIncompleteBeforeDate(
+    userId: string,
+    beforeWorkDate: Date,
+  ): Promise<WorkSessionWithTimeOffs[]>;
+  findPendingAutoEndConfirmations(userId: string): Promise<WorkSessionWithTimeOffs[]>;
+  markAutoEnded(
+    sessionId: string,
+    userId: string,
+    endTime: Date,
+  ): Promise<WorkSessionWithTimeOffs | null>;
+  confirmAutoEnd(
+    userId: string,
+    workDate: Date,
+    confirmedAt: Date,
+  ): Promise<WorkSessionWithTimeOffs | null>;
 }
 
 export class WorkSessionRepository implements IWorkSessionRepository {
@@ -90,14 +109,29 @@ export class WorkSessionRepository implements IWorkSessionRepository {
     workDate: Date,
     data: SaveWorkSessionData,
   ): Promise<WorkSessionWithTimeOffs> {
+    const persistenceData: SaveWorkSessionData = {
+      startTime: data.startTime,
+      lunchTime: data.lunchTime,
+      returnTime: data.returnTime,
+      endTime: data.endTime,
+      notes: data.notes,
+    };
+
+    if (data.autoEnded !== undefined) persistenceData.autoEnded = data.autoEnded;
+
+    if (data.autoEndConfirmedAt !== undefined)
+      persistenceData.autoEndConfirmedAt = data.autoEndConfirmedAt;
+
+    if (data.lastActivityAt !== undefined) persistenceData.lastActivityAt = data.lastActivityAt;
+
     return prisma.workSession.upsert({
       where: { userId_workDate: { userId, workDate } },
       create: {
         userId,
         workDate,
-        ...data,
+        ...persistenceData,
       },
-      update: data,
+      update: persistenceData,
       include: SESSION_RELATIONS_INCLUDE,
     });
   }
@@ -148,11 +182,110 @@ export class WorkSessionRepository implements IWorkSessionRepository {
         }
       }
 
+      const autoEndResetData =
+        clearedEvents.endTime === null
+          ? { autoEnded: false, autoEndConfirmedAt: null, lastActivityAt: null }
+          : {};
+
       return tx.workSession.update({
         where: { id: sessionId, userId },
-        data: clearedEvents,
+        data: {
+          ...clearedEvents,
+          ...autoEndResetData,
+        },
         include: SESSION_RELATIONS_INCLUDE,
       });
     });
+  }
+
+  async recordLastActivity(userId: string, workDate: Date, lastActivityAt: Date): Promise<void> {
+    await prisma.workSession.updateMany({
+      where: {
+        userId,
+        workDate,
+        startTime: { not: null },
+        lunchTime: { not: null },
+        returnTime: { not: null },
+        endTime: null,
+      },
+      data: { lastActivityAt },
+    });
+  }
+
+  async findIncompleteBeforeDate(
+    userId: string,
+    beforeWorkDate: Date,
+  ): Promise<WorkSessionWithTimeOffs[]> {
+    return prisma.workSession.findMany({
+      where: {
+        userId,
+        workDate: { lt: beforeWorkDate },
+        startTime: { not: null },
+        lunchTime: { not: null },
+        returnTime: { not: null },
+        endTime: null,
+      },
+      include: SESSION_RELATIONS_INCLUDE,
+      orderBy: { workDate: 'asc' },
+    });
+  }
+
+  async findPendingAutoEndConfirmations(userId: string): Promise<WorkSessionWithTimeOffs[]> {
+    return prisma.workSession.findMany({
+      where: {
+        userId,
+        autoEnded: true,
+        autoEndConfirmedAt: null,
+        endTime: { not: null },
+      },
+      include: SESSION_RELATIONS_INCLUDE,
+      orderBy: { workDate: 'desc' },
+    });
+  }
+
+  async markAutoEnded(
+    sessionId: string,
+    userId: string,
+    endTime: Date,
+  ): Promise<WorkSessionWithTimeOffs | null> {
+    const result = await prisma.workSession.updateMany({
+      where: {
+        id: sessionId,
+        userId,
+        endTime: null,
+      },
+      data: {
+        endTime,
+        autoEnded: true,
+        autoEndConfirmedAt: null,
+      },
+    });
+
+    if (result.count === 0) return null;
+
+    return prisma.workSession.findFirst({
+      where: { id: sessionId, userId },
+      include: SESSION_RELATIONS_INCLUDE,
+    });
+  }
+
+  async confirmAutoEnd(
+    userId: string,
+    workDate: Date,
+    confirmedAt: Date,
+  ): Promise<WorkSessionWithTimeOffs | null> {
+    const result = await prisma.workSession.updateMany({
+      where: {
+        userId,
+        workDate,
+        autoEnded: true,
+        endTime: { not: null },
+      },
+      data: { autoEndConfirmedAt: confirmedAt },
+    });
+
+    if (result.count === 0) return null;
+
+    return this.findByUserAndDate(userId, workDate);
   }
 }

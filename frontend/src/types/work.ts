@@ -60,8 +60,14 @@ export interface WorkSessionDto {
   returnTime: string | null;
   endTime: string | null;
   notes: string | null;
+  autoEnded?: boolean;
+  autoEndConfirmedAt?: string | null;
   timeOffs: TimeOffEntryDto[];
   snackBreaks: SnackBreakEntryDto[];
+}
+
+export interface AutoEndReconcileResponse {
+  pendingConfirmations: WorkSessionDto[];
 }
 
 export interface UpsertWorkSessionRequest {

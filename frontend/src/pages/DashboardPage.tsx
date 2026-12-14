@@ -1,6 +1,7 @@
 import { Clock, Coffee, Lock, LogOut, Play, Unlock } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, ConfirmDialog, DatePicker, Input, Modal, TimeInput } from '@/components/ui';
+import { AutoEndBanner } from '@/components/work/AutoEndBanner';
 import { DailySummaryCard } from '@/components/work/DailySummaryCard';
 import { LiveTimerCard } from '@/components/work/LiveTimerCard';
 import { MonthlySummaryCard } from '@/components/work/MonthlySummaryCard';
@@ -37,6 +38,7 @@ import {
   formatDisplayTime,
   formatDuration,
   formatLongWorkDate,
+  formatWorkDateDDMMYYYY,
   getCurrentTimeHHMM,
   getEventsToClear,
   getSnackBreakStartBlockReason,
@@ -61,6 +63,7 @@ const TRACKING_STEP_META: TimelineStepMeta[] = [
 
 const LIVE_TICK_INTERVAL_MS = 30_000;
 const SNACK_TIMER_INTERVAL_MS = 1_000;
+const ACTIVITY_BEACON_THROTTLE_MS = 15_000;
 const SECONDS_PER_MINUTE = 60;
 const MS_PER_SECOND = 1_000;
 const MS_PER_MINUTE = 60_000;
@@ -227,6 +230,14 @@ export function DashboardPage() {
   const [editTimeOffReason, setEditTimeOffReason] = useState('');
   const [editTimeOffError, setEditTimeOffError] = useState('');
 
+  const [pendingAutoEnds, setPendingAutoEnds] = useState<WorkSessionDto[]>([]);
+  const [confirmingAutoEndDate, setConfirmingAutoEndDate] = useState<string | null>(null);
+  const [editingAutoEndSession, setEditingAutoEndSession] = useState<WorkSessionDto | null>(null);
+  const [autoEndInput, setAutoEndInput] = useState('');
+  const [autoEndError, setAutoEndError] = useState('');
+  const reconciledOnceRef = useRef(false);
+  const lastBeaconSentAtRef = useRef(0);
+
   const viewingToday = selectedDate === todayDate;
   const locked = !viewingToday && !unlocked;
   const selectedMonth = selectedDate.slice(0, 7);
@@ -293,6 +304,22 @@ export function DashboardPage() {
       const { t: dict, translateApiError: translateError } = i18nRef.current;
       showLoading(dict.dashboard.loadingMessage);
       try {
+        if (!reconciledOnceRef.current) {
+          let reconciledPending: WorkSessionDto[] = [];
+
+          try {
+            const reconcileResult = await sessionService.reconcileAutoEnd();
+            reconciledPending = reconcileResult?.pendingConfirmations ?? [];
+          } catch {
+            reconciledPending = [];
+          }
+
+          if (!active) return;
+
+          reconciledOnceRef.current = true;
+          setPendingAutoEnds(reconciledPending);
+        }
+
         const [sessionDto, scheduleDto, balanceDto] = await Promise.all([
           sessionService.getByDate(selectedDate),
           scheduleService.getSchedule(),
@@ -321,6 +348,43 @@ export function DashboardPage() {
       active = false;
     };
   }, [selectedDate, selectedMonth, showLoading, hideLoading, applySessionDto, notification]);
+
+  const shouldTrackExitBeacon =
+    viewingToday &&
+    events.start !== null &&
+    events.lunch !== null &&
+    events.return !== null &&
+    events.end === null;
+
+  useEffect(() => {
+    if (!shouldTrackExitBeacon) return;
+
+    function sendThrottledBeacon(): void {
+      const now = Date.now();
+
+      if (now - lastBeaconSentAtRef.current < ACTIVITY_BEACON_THROTTLE_MS) return;
+
+      lastBeaconSentAtRef.current = now;
+      sessionService.recordActivityBeacon(selectedDate);
+    }
+
+    function handlePageHide(): void {
+      lastBeaconSentAtRef.current = Date.now();
+      sessionService.recordActivityBeacon(selectedDate);
+    }
+
+    function handleVisibilityChange(): void {
+      if (document.visibilityState === 'hidden') sendThrottledBeacon();
+    }
+
+    window.addEventListener('pagehide', handlePageHide);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [shouldTrackExitBeacon, selectedDate]);
 
   function handleDateChange(nextDate: string): void {
     if (!nextDate || nextDate === selectedDate) return;
@@ -951,6 +1015,115 @@ export function DashboardPage() {
     }
   }
 
+  async function handleConfirmAutoEnd(workDate: string): Promise<void> {
+    if (submitting) return;
+
+    setSubmitting(true);
+    setConfirmingAutoEndDate(workDate);
+    try {
+      const updatedSession = await sessionService.confirmAutoEnd(workDate);
+      setPendingAutoEnds(prev => prev.filter(item => item.workDate !== workDate));
+
+      if (selectedDate === workDate) applySessionDto(updatedSession);
+
+      await refreshBalance();
+      notification.success(t.dashboard.autoEnd.confirmed);
+    } catch (error) {
+      notification.error(
+        t.dashboard.autoEnd.confirmErrorTitle,
+        translateApiError(error, t.dashboard.notifications.genericRetry),
+      );
+    } finally {
+      setConfirmingAutoEndDate(null);
+      setSubmitting(false);
+    }
+  }
+
+  function handleOpenAutoEndEditModal(session: WorkSessionDto): void {
+    if (submitting) return;
+
+    setEditingAutoEndSession(session);
+    setAutoEndInput(isoToLocalHHMM(session.endTime) ?? '');
+    setAutoEndError('');
+  }
+
+  function handleCloseAutoEndEditModal(): void {
+    setEditingAutoEndSession(null);
+    setAutoEndInput('');
+    setAutoEndError('');
+  }
+
+  async function handleSaveAutoEndEdit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+
+    if (!editingAutoEndSession || submitting) return;
+
+    if (!autoEndInput.trim()) {
+      setAutoEndError(t.dashboard.autoEnd.endRequired);
+      return;
+    }
+
+    const endMin = toMinutes(autoEndInput);
+
+    if (endMin === -1) {
+      setAutoEndError(interpolate(t.dashboard.validation.invalidTime, { step: t.dashboard.steps.end }));
+      return;
+    }
+
+    const returnHHMM = isoToLocalHHMM(editingAutoEndSession.returnTime);
+    const returnMin = returnHHMM ? toMinutes(returnHHMM) : -1;
+
+    if (returnMin !== -1 && endMin <= returnMin) {
+      setAutoEndError(t.dashboard.autoEnd.endAfterReturn);
+      return;
+    }
+
+    for (const entry of editingAutoEndSession.timeOffs) {
+      const timeOffEndHHMM = isoToLocalHHMM(entry.endTime);
+      const timeOffEndMin = timeOffEndHHMM ? toMinutes(timeOffEndHHMM) : -1;
+
+      if (timeOffEndMin !== -1 && endMin < timeOffEndMin) {
+        setAutoEndError(t.dashboard.validation.timeOffBeforeWorkEnd);
+        return;
+      }
+    }
+
+    const candidateEvents: WorkDayEvents = {
+      ...mapDtoToEvents(editingAutoEndSession),
+      end: autoEndInput,
+    };
+    const sequenceError = validateWorkEvents(
+      candidateEvents,
+      minLunchMinutes,
+      t.dashboard.validation,
+      t.dashboard.steps,
+    );
+
+    if (sequenceError) {
+      setAutoEndError(sequenceError);
+      return;
+    }
+
+    const targetWorkDate = editingAutoEndSession.workDate;
+    setSubmitting(true);
+    try {
+      const updatedSession = await sessionService.upsertByDate(targetWorkDate, {
+        endTime: localHHMMToIso(targetWorkDate, autoEndInput),
+      });
+      setPendingAutoEnds(prev => prev.filter(item => item.workDate !== targetWorkDate));
+
+      if (selectedDate === targetWorkDate) applySessionDto(updatedSession);
+
+      handleCloseAutoEndEditModal();
+      await refreshBalance();
+      notification.success(t.dashboard.autoEnd.updated);
+    } catch (error) {
+      setAutoEndError(translateApiError(error, t.dashboard.autoEnd.updateErrorFallback));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const pageHeading = viewingToday ? t.dashboard.headingToday : t.dashboard.headingHistory;
   const formattedWorkDate = useMemo(
     () => formatLongWorkDate(selectedDate, locale),
@@ -981,6 +1154,17 @@ export function DashboardPage() {
     : '';
   const editTimeOffDurationLabel =
     editTimeOffDurationMinutes !== null ? formatDuration(editTimeOffDurationMinutes) : '--';
+  const autoEndModalTitle = editingAutoEndSession
+    ? interpolate(t.dashboard.autoEnd.editModalTitle, {
+        date: formatWorkDateDDMMYYYY(editingAutoEndSession.workDate),
+      })
+    : '';
+  const autoEndReturnHHMM = editingAutoEndSession
+    ? isoToLocalHHMM(editingAutoEndSession.returnTime)
+    : null;
+  const autoEndReturnTimeLabel = autoEndReturnHHMM
+    ? formatDisplayTime(autoEndReturnHHMM, timeFormat)
+    : null;
 
   return (
     <div className="space-y-4">
@@ -1030,6 +1214,15 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
+
+      <AutoEndBanner
+        pendingConfirmations={pendingAutoEnds}
+        timeFormat={timeFormat}
+        confirmingDate={confirmingAutoEndDate}
+        submitting={submitting}
+        onEdit={handleOpenAutoEndEditModal}
+        onConfirm={workDate => void handleConfirmAutoEnd(workDate)}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         <LiveTimerCard
@@ -1192,6 +1385,43 @@ export function DashboardPage() {
               {editTimeOffError}
             </p>
           )}
+        </form>
+      </Modal>
+
+      <Modal
+        open={editingAutoEndSession !== null}
+        title={autoEndModalTitle}
+        onClose={handleCloseAutoEndEditModal}
+        formId="auto-end-edit-form"
+        saveLabel={t.dashboard.autoEnd.saveButton}
+        cancelLabel={t.dashboard.autoEnd.cancelButton}
+        saving={submitting}
+        maxWidthClass="max-w-xs"
+      >
+        <form
+          id="auto-end-edit-form"
+          autoComplete="off"
+          onSubmit={handleSaveAutoEndEdit}
+          className="space-y-3"
+        >
+          {autoEndReturnTimeLabel && (
+            <p className="text-center text-xs font-medium text-slate-500 dark:text-slate-400">
+              {interpolate(t.dashboard.autoEnd.returnContext, { time: autoEndReturnTimeLabel })}
+            </p>
+          )}
+          <TimeInput
+            label={t.dashboard.autoEnd.endTimeLabel}
+            required
+            autoFocus
+            centered
+            timeFormat={timeFormat}
+            value={autoEndInput}
+            onChange={next => {
+              setAutoEndInput(next);
+              setAutoEndError('');
+            }}
+            error={autoEndError}
+          />
         </form>
       </Modal>
 

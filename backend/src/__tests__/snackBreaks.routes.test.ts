@@ -59,6 +59,9 @@ function buildSession(overrides: Partial<WorkSessionWithTimeOffs> = {}): WorkSes
     lunchTime: null,
     returnTime: null,
     endTime: null,
+    lastActivityAt: null,
+    autoEnded: false,
+    autoEndConfirmedAt: null,
     notes: null,
     createdAt: new Date(),
     updatedAt: new Date(),
@@ -75,6 +78,11 @@ function buildSessionRepo(session: WorkSessionWithTimeOffs | null): jest.Mocked<
     findAllInRange: jest.fn().mockResolvedValue([]),
     upsertSession: jest.fn(),
     clearEvents: jest.fn(),
+    recordLastActivity: jest.fn().mockResolvedValue(undefined),
+    findIncompleteBeforeDate: jest.fn().mockResolvedValue([]),
+    findPendingAutoEndConfirmations: jest.fn().mockResolvedValue([]),
+    markAutoEnded: jest.fn().mockResolvedValue(null),
+    confirmAutoEnd: jest.fn().mockResolvedValue(null),
   };
 }
 

@@ -63,3 +63,15 @@ Validation checks applied on creation and manual editing (only comparing events 
   - Snack breaks cannot start before the active period start, cannot overlap existing `TimeOffEntry` intervals, and must stay within their period bounds (`startTime..lunchTime` for `MORNING`, `returnTime..endTime` for `AFTERNOON`, raising `SNACK_AFTER_WORK_START`, `SNACK_MORNING_BEFORE_LUNCH`, `SNACK_AFTERNOON_AFTER_RETURN`, or `SNACK_BEFORE_WORK_END`).
   - Editing a snack break via `PATCH /api/snack-breaks/:id` automatically reclassifies its `period` (`MORNING` <-> `AFTERNOON`) when moved into a free period window, and opening the snack modal notifies via floating toast when the morning allowance is already used (`morning_used`).
   - Clearing `WorkSession` events cascades cleanly: clearing `Return` or `Lunch` clears afternoon/lunch and snack entries in affected scope (`DELETE` on `WorkSession` cascades to `SnackBreakEntry`).
+
+## Smart Auto-End Routine
+
+- **Exit Activity Tracking (`POST /api/sessions/:workDate/activity`)**:
+  - While a session has `startTime`, `lunchTime`, and `returnTime` registered without `endTime`, the frontend dispatches lightweight `keepalive` beacons on `pagehide` and `visibilitychange` (`hidden`, throttled at `>= 15s`) so the backend stamps `WorkSession.lastActivityAt`.
+  - Returning to the app on the same day keeps the workday open normally (avoiding premature day closure on mid-afternoon tab restarts).
+- **Next-Day Reconciliation (`POST /api/sessions/auto-end/reconcile`)**:
+  - On dashboard initialization, prior-day sessions (`workDate < today` in `WorkSchedule.timezone`) having the first 3 timestamps and `endTime === null` are completed automatically (`autoEnded = true`, `autoEndConfirmedAt = null`).
+  - Uses `lastActivityAt` when present and after `returnTime`, falling back to calculated `expectedFinish`, while clamping above chronological floor bounds (`returnTime + 60s`, any `TimeOffEntry.endTime`, and any closed `SnackBreakEntry.endTime`).
+- **Confirmation & Direct Editing (`POST /api/sessions/:workDate/auto-end/confirm`)**:
+  - Sessions closed manually or via Quick Punch have `autoEnded = false` and never trigger next-day banners.
+  - Pending auto-ended sessions render `AutoEndBanner` on the dashboard with **Confirm** (sets `autoEndConfirmedAt`, dismisses banner, refreshes balance) and **Edit** (opens a direct `Modal` for that `workDate` without switching the active calendar date or manually unlocking; saving via `PUT /api/sessions/:workDate` sets `autoEnded = false` and `autoEndConfirmedAt`).

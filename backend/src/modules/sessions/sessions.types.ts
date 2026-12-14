@@ -26,8 +26,14 @@ export interface WorkSessionDto {
   returnTime: string | null;
   endTime: string | null;
   notes: string | null;
+  autoEnded: boolean;
+  autoEndConfirmedAt: string | null;
   timeOffs: TimeOffEntryDto[];
   snackBreaks: SnackBreakEntryDto[];
+}
+
+export interface AutoEndReconcileResponse {
+  pendingConfirmations: WorkSessionDto[];
 }
 
 export interface UpsertWorkSessionRequest {
@@ -83,6 +89,8 @@ export function toWorkSessionDto(session: WorkSessionWithTimeOffs): WorkSessionD
     returnTime: session.returnTime ? session.returnTime.toISOString() : null,
     endTime: session.endTime ? session.endTime.toISOString() : null,
     notes: session.notes,
+    autoEnded: session.autoEnded,
+    autoEndConfirmedAt: session.autoEndConfirmedAt ? session.autoEndConfirmedAt.toISOString() : null,
     timeOffs: session.timeOffs.map(toTimeOffEntryDto),
     snackBreaks: (session.snackBreaks ?? []).map(toSnackBreakEntryDto),
   };
@@ -97,6 +105,8 @@ export function emptyWorkSessionDto(workDate: string): WorkSessionDto {
     returnTime: null,
     endTime: null,
     notes: null,
+    autoEnded: false,
+    autoEndConfirmedAt: null,
     timeOffs: [],
     snackBreaks: [],
   };

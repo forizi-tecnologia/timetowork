@@ -1,4 +1,5 @@
 import type {
+  AutoEndReconcileResponse,
   SnackBreakEntryDto,
   TimeOffEntryDto,
   UpsertWorkSessionRequest,
@@ -7,6 +8,20 @@ import type {
 } from '@/types/work';
 import type { WorkEventKey } from '@/utils/timeTracking';
 import { apiClient } from './apiClient';
+
+async function sendActivityBeacon(workDate: string): Promise<void> {
+  try {
+    await fetch(`/api/sessions/${encodeURIComponent(workDate)}/activity`, {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+  } catch {
+    // Silent on page exit so unauthenticated or interrupted requests never surface errors
+  }
+}
 
 export interface CreateTimeOffPayload {
   startTime: string;
@@ -118,5 +133,23 @@ export const sessionService = {
 
   async removeSnackBreak(id: string): Promise<void> {
     await apiClient.delete(`/snack-breaks/${id}`);
+  },
+
+  recordActivityBeacon(workDate: string): void {
+    if (typeof fetch === 'undefined') return;
+
+    void sendActivityBeacon(workDate);
+  },
+
+  async reconcileAutoEnd(): Promise<AutoEndReconcileResponse> {
+    const response = await apiClient.post<AutoEndReconcileResponse>('/sessions/auto-end/reconcile');
+    return response.data;
+  },
+
+  async confirmAutoEnd(workDate: string): Promise<WorkSessionDto> {
+    const response = await apiClient.post<WorkSessionDto>(
+      `/sessions/${encodeURIComponent(workDate)}/auto-end/confirm`,
+    );
+    return response.data;
   },
 };

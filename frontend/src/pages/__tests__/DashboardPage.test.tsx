@@ -28,6 +28,9 @@ vi.mock('@/services/sessionService', () => ({
     stopSnackBreak: vi.fn(),
     updateSnackBreak: vi.fn(),
     removeSnackBreak: vi.fn(),
+    recordActivityBeacon: vi.fn(),
+    reconcileAutoEnd: vi.fn(),
+    confirmAutoEnd: vi.fn(),
   },
 }));
 
@@ -139,6 +142,7 @@ describe('DashboardPage', () => {
     vi.mocked(scheduleService.getSchedule).mockResolvedValue(DEFAULT_SCHEDULE);
     vi.mocked(sessionService.getByDate).mockResolvedValue(makeSession({ id: null }));
     vi.mocked(sessionService.getBalance).mockResolvedValue(makeBalance());
+    vi.mocked(sessionService.reconcileAutoEnd).mockResolvedValue({ pendingConfirmations: [] });
   });
 
   afterEach(() => {
@@ -744,5 +748,179 @@ describe('DashboardPage', () => {
         'Morning snack break already recorded. Next snack break is only available in the afternoon.',
       ).length,
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  it('should render auto-end banner for a prior day, confirm it, and not re-reconcile on date switch', async () => {
+    const user = userEvent.setup();
+    const priorDate = '2026-12-10';
+    const priorSession = makeSession({
+      id: 'session-prior',
+      workDate: priorDate,
+      startTime: localHHMMToIso(priorDate, '08:30'),
+      lunchTime: localHHMMToIso(priorDate, '12:00'),
+      returnTime: localHHMMToIso(priorDate, '13:00'),
+      endTime: localHHMMToIso(priorDate, '17:35'),
+      autoEnded: true,
+      autoEndConfirmedAt: null,
+    });
+
+    vi.mocked(sessionService.reconcileAutoEnd).mockResolvedValue({
+      pendingConfirmations: [priorSession],
+    });
+    vi.mocked(sessionService.confirmAutoEnd).mockResolvedValue({
+      ...priorSession,
+      autoEndConfirmedAt: '2026-12-14T09:00:00.000Z',
+    });
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('End time automatically recorded on 10/12/2026 at 17:35.'),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => {
+      expect(sessionService.confirmAutoEnd).toHaveBeenCalledWith(priorDate);
+    });
+
+    expect(
+      screen.queryByText('End time automatically recorded on 10/12/2026 at 17:35.'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('End time confirmed.')).toBeInTheDocument();
+    expect(sessionService.reconcileAutoEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('should not render auto-end banner when pendingConfirmations is empty', async () => {
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(sessionService.reconcileAutoEnd).toHaveBeenCalledTimes(1);
+    });
+
+    expect(
+      screen.queryByRole('region', { name: 'Pending automatic end time confirmations' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('should edit an auto-ended prior day directly from the banner while viewing today, validate end > return, save, and refresh balance', async () => {
+    const user = userEvent.setup();
+    const priorDate = '2026-12-10';
+    const priorSession = makeSession({
+      id: 'session-prior',
+      workDate: priorDate,
+      startTime: localHHMMToIso(priorDate, '08:30'),
+      lunchTime: localHHMMToIso(priorDate, '12:00'),
+      returnTime: localHHMMToIso(priorDate, '13:00'),
+      endTime: localHHMMToIso(priorDate, '17:35'),
+      autoEnded: true,
+      autoEndConfirmedAt: null,
+    });
+
+    vi.mocked(sessionService.reconcileAutoEnd).mockResolvedValue({
+      pendingConfirmations: [priorSession],
+    });
+    vi.mocked(sessionService.upsertByDate).mockResolvedValue({
+      ...priorSession,
+      endTime: localHHMMToIso(priorDate, '18:00'),
+      autoEnded: false,
+    });
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('End time automatically recorded on 10/12/2026 at 17:35.'),
+      ).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Adjust End Time — 10/12/2026')).toBeInTheDocument();
+    expect(within(dialog).getByText('Return recorded at 13:00')).toBeInTheDocument();
+
+    const hourInput = within(dialog).getByLabelText(/^End time/, { selector: 'input' });
+    const minuteInput = within(dialog).getByLabelText('Minutes (End time)');
+
+    await user.clear(hourInput);
+    await user.clear(minuteInput);
+    await user.type(hourInput, '1230');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(
+      within(dialog).getByText('End time must be later than return time.'),
+    ).toBeInTheDocument();
+    expect(sessionService.upsertByDate).not.toHaveBeenCalled();
+
+    await user.clear(hourInput);
+    await user.clear(minuteInput);
+    await user.type(hourInput, '1800');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(sessionService.upsertByDate).toHaveBeenCalledWith(priorDate, {
+        endTime: localHHMMToIso(priorDate, '18:00'),
+      });
+    });
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('End time automatically recorded on 10/12/2026 at 17:35.'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('End time updated.')).toBeInTheDocument();
+    expect(sessionService.getBalance).toHaveBeenCalledTimes(2);
+  });
+
+  it('should send activity beacon on pagehide when 3 events exist without end and skip when end is set', async () => {
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+        lunchTime: localHHMMToIso(TODAY, '12:00'),
+        returnTime: localHHMMToIso(TODAY, '13:00'),
+        endTime: null,
+      }),
+    );
+
+    const { unmount } = renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByText('13:00')).toBeInTheDocument();
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+
+    expect(sessionService.recordActivityBeacon).toHaveBeenCalledWith(TODAY);
+
+    unmount();
+    vi.clearAllMocks();
+
+    vi.mocked(scheduleService.getSchedule).mockResolvedValue(DEFAULT_SCHEDULE);
+    vi.mocked(sessionService.getBalance).mockResolvedValue(makeBalance());
+    vi.mocked(sessionService.reconcileAutoEnd).mockResolvedValue({ pendingConfirmations: [] });
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+        lunchTime: localHHMMToIso(TODAY, '12:00'),
+        returnTime: localHHMMToIso(TODAY, '13:00'),
+        endTime: localHHMMToIso(TODAY, '17:30'),
+      }),
+    );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByText('17:30')).toBeInTheDocument();
+    });
+
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+
+    expect(sessionService.recordActivityBeacon).not.toHaveBeenCalled();
   });
 });

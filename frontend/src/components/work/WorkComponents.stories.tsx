@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Clock, Coffee, LogOut, Play } from 'lucide-react';
 import { useState } from 'react';
+import { AutoEndBanner } from './AutoEndBanner';
 import { DailySummaryCard } from './DailySummaryCard';
 import { LiveTimerCard } from './LiveTimerCard';
 import { MonthlySummaryCard } from './MonthlySummaryCard';
@@ -178,5 +179,34 @@ export const SnackBreakRoutine: Story = {
       onUpdateSnack={async () => true}
       onDeleteSnack={() => undefined}
     />
+  ),
+};
+
+export const AutoEndConfirmationBanner: Story = {
+  render: () => (
+    <div className="max-w-5xl">
+      <AutoEndBanner
+        pendingConfirmations={[
+          {
+            id: 'session-prev',
+            workDate: '2026-12-13',
+            startTime: '2026-12-13T11:30:00.000Z',
+            lunchTime: '2026-12-13T15:00:00.000Z',
+            returnTime: '2026-12-13T16:00:00.000Z',
+            endTime: '2026-12-13T20:30:00.000Z',
+            notes: null,
+            autoEnded: true,
+            autoEndConfirmedAt: null,
+            timeOffs: [],
+            snackBreaks: [],
+          },
+        ]}
+        timeFormat="24h"
+        confirmingDate={null}
+        submitting={false}
+        onEdit={() => undefined}
+        onConfirm={() => undefined}
+      />
+    </div>
   ),
 };

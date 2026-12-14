@@ -16,16 +16,20 @@ import {
   type WorkEventKey,
 } from '../../shared/utils/workTimeRules';
 import type { IWorkScheduleRepository } from '../schedules/schedules.repository';
-import type { IWorkSessionRepository } from './sessions.repository';
+import type { IWorkSessionRepository, SaveWorkSessionData } from './sessions.repository';
 import {
   emptyWorkSessionDto,
   toWorkSessionDto,
+  type AutoEndReconcileResponse,
   type UpsertWorkSessionRequest,
   type WorkBalanceDto,
   type WorkSessionDto,
+  type WorkSessionWithTimeOffs,
 } from './sessions.types';
 
 const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
+const DEFAULT_TIMEZONE = 'America/Sao_Paulo';
+const MS_PER_MINUTE = 60_000;
 
 function isValidEventKey(raw: string): raw is WorkEventKey {
   return WORK_EVENT_ORDER.includes(raw as WorkEventKey);
@@ -34,6 +38,69 @@ function isValidEventKey(raw: string): raw is WorkEventKey {
 function getIsoWeekday(utcDate: Date): number {
   const day = utcDate.getUTCDay();
   return day === 0 ? 7 : day;
+}
+
+function formatYmdInTimezone(date: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'UTC',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  }
+}
+
+function computeAutoEndTime(
+  session: WorkSessionWithTimeOffs,
+  expectedDailyMinutes: number,
+  minLunchMinutes: number,
+): Date | null {
+  if (!session.startTime || !session.lunchTime || !session.returnTime) return null;
+
+  const lunchMs = Math.max(
+    minLunchMinutes * MS_PER_MINUTE,
+    session.returnTime.getTime() - session.lunchTime.getTime(),
+  );
+
+  let timeOffMs = 0;
+  let maxTimeOffEndMs = 0;
+
+  for (const entry of session.timeOffs) {
+    const endMs = entry.endTime.getTime();
+    timeOffMs += Math.max(0, endMs - entry.startTime.getTime());
+
+    if (endMs > maxTimeOffEndMs) maxTimeOffEndMs = endMs;
+  }
+
+  let maxSnackEndMs = 0;
+
+  for (const snack of session.snackBreaks ?? [])
+    if (snack.endTime) maxSnackEndMs = Math.max(maxSnackEndMs, snack.endTime.getTime());
+
+  const expectedFinishMs =
+    session.startTime.getTime() + expectedDailyMinutes * MS_PER_MINUTE + lunchMs + timeOffMs;
+  const safeFloorMs = Math.max(
+    session.returnTime.getTime() + MS_PER_MINUTE,
+    maxTimeOffEndMs,
+    maxSnackEndMs,
+  );
+  const hasValidActivity =
+    session.lastActivityAt !== null &&
+    session.lastActivityAt.getTime() > session.returnTime.getTime();
+  const candidateMs =
+    hasValidActivity && session.lastActivityAt
+      ? session.lastActivityAt.getTime()
+      : expectedFinishMs;
+
+  return new Date(Math.max(candidateMs, safeFloorMs));
 }
 
 export class WorkSessionService {
@@ -169,10 +236,22 @@ export class WorkSessionService {
       }
     }
 
-    const saved = await this.sessionRepository.upsertSession(userId, workDate, {
+    const saveData: SaveWorkSessionData = {
       ...mergedEvents,
       notes,
-    });
+    };
+
+    if (payload.endTime !== undefined) {
+      saveData.autoEnded = false;
+      saveData.autoEndConfirmedAt =
+        mergedEvents.endTime !== null
+          ? existing?.autoEnded
+            ? new Date()
+            : existing?.autoEndConfirmedAt ?? null
+          : null;
+    }
+
+    const saved = await this.sessionRepository.upsertSession(userId, workDate, saveData);
 
     return toWorkSessionDto(saved);
   }
@@ -220,6 +299,67 @@ export class WorkSessionService {
       rawEventKey === 'start',
       rawEventKey === 'lunch' || rawEventKey === 'return',
     );
+
+    return toWorkSessionDto(updated);
+  }
+
+  async recordActivity(userId: string, rawDate: string): Promise<void> {
+    const workDate = parseWorkDate(rawDate);
+    const session = await this.sessionRepository.findByUserAndDate(userId, workDate);
+
+    if (!session || !session.startTime || !session.lunchTime || !session.returnTime) return;
+
+    if (session.endTime !== null) return;
+
+    const now = new Date();
+
+    if (now.getTime() > session.returnTime.getTime())
+      await this.sessionRepository.recordLastActivity(userId, workDate, now);
+  }
+
+  async reconcileAutoEnd(userId: string): Promise<AutoEndReconcileResponse> {
+    const schedule = await this.scheduleRepository.findByUserId(userId);
+    const timeZone = schedule?.timezone ?? DEFAULT_TIMEZONE;
+    const todayYmd = formatYmdInTimezone(new Date(), timeZone);
+    const todayWorkDate = parseWorkDate(todayYmd);
+    const incomplete = await this.sessionRepository.findIncompleteBeforeDate(userId, todayWorkDate);
+
+    const expectedDailyMinutes =
+      schedule?.expectedDailyMinutes ?? DEFAULT_EXPECTED_DAILY_MINUTES;
+    const minLunchMinutes = schedule?.minLunchMinutes ?? DEFAULT_MIN_LUNCH_MINUTES;
+
+    for (const session of incomplete) {
+      const resolvedEndTime = computeAutoEndTime(session, expectedDailyMinutes, minLunchMinutes);
+
+      if (!resolvedEndTime) continue;
+
+      await this.sessionRepository.markAutoEnded(session.id, userId, resolvedEndTime);
+    }
+
+    const pending = await this.sessionRepository.findPendingAutoEndConfirmations(userId);
+
+    return {
+      pendingConfirmations: pending.map(toWorkSessionDto),
+    };
+  }
+
+  async confirmAutoEnd(userId: string, rawDate: string): Promise<WorkSessionDto> {
+    const workDate = parseWorkDate(rawDate);
+    const existing = await this.sessionRepository.findByUserAndDate(userId, workDate);
+
+    if (!existing)
+      throw new NotFoundError('Work session not found.', 'SESSION_NOT_FOUND');
+
+    if (!existing.autoEnded || !existing.endTime)
+      throw new ValidationError(
+        'Work session does not have an automatic end time awaiting confirmation.',
+        'SESSION_AUTO_END_NOT_PENDING',
+      );
+
+    const updated = await this.sessionRepository.confirmAutoEnd(userId, workDate, new Date());
+
+    if (!updated)
+      throw new NotFoundError('Work session not found.', 'SESSION_NOT_FOUND');
 
     return toWorkSessionDto(updated);
   }

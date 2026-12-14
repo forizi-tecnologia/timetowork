@@ -478,6 +478,24 @@ export interface TranslationSchema {
       oneDay: string;
       manyDays: string;
     };
+    autoEnd: {
+      regionAriaLabel: string;
+      bannerMessage: string;
+      subtitle: string;
+      editButton: string;
+      confirmButton: string;
+      editModalTitle: string;
+      returnContext: string;
+      endTimeLabel: string;
+      saveButton: string;
+      cancelButton: string;
+      confirmed: string;
+      updated: string;
+      confirmErrorTitle: string;
+      updateErrorFallback: string;
+      endRequired: string;
+      endAfterReturn: string;
+    };
     validation: {
       invalidTime: string;
       startBeforeLunch: string;
