@@ -97,4 +97,33 @@ describe('TimeInput', () => {
 
     expect(handleChange).toHaveBeenLastCalledWith('09:00');
   });
+
+  it('should select existing segment value on focus and jump to hour input when deleting minutes', async () => {
+    const user = userEvent.setup();
+    const handleChange = vi.fn();
+
+    render(<TimeInput label="End time" timeFormat="24h" value="08:15" onChange={handleChange} />);
+
+    const hourInput = screen.getByLabelText(/^End time/, { selector: 'input' }) as HTMLInputElement;
+    const minuteInput = screen.getByLabelText('Minutes (End time)') as HTMLInputElement;
+
+    await user.click(hourInput);
+    expect(hourInput.selectionStart).toBe(0);
+    expect(hourInput.selectionEnd).toBe(2);
+
+    await user.keyboard('10');
+    expect(minuteInput).toHaveFocus();
+    expect(minuteInput.selectionStart).toBe(0);
+    expect(minuteInput.selectionEnd).toBe(2);
+
+    await user.keyboard('{Backspace}');
+    expect(minuteInput.value).toBe('');
+    expect(hourInput).toHaveFocus();
+    expect(hourInput.selectionStart).toBe(0);
+    expect(hourInput.selectionEnd).toBe(2);
+
+    await user.keyboard('{Backspace}');
+    expect(hourInput.value).toBe('');
+    expect(handleChange).toHaveBeenLastCalledWith('');
+  });
 });

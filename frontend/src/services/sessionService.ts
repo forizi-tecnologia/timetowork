@@ -1,4 +1,5 @@
 import type {
+  SnackBreakEntryDto,
   TimeOffEntryDto,
   UpsertWorkSessionRequest,
   WorkBalanceDto,
@@ -11,6 +12,26 @@ export interface CreateTimeOffPayload {
   startTime: string;
   endTime: string;
   reason?: string;
+}
+
+export interface StartSnackBreakPayload {
+  startTime?: string;
+}
+
+export interface StopSnackBreakPayload {
+  endTime?: string;
+  delayReason?: string;
+}
+
+export interface UpdateSnackBreakPayload {
+  startTime: string;
+  endTime: string;
+  delayReason?: string;
+}
+
+export interface SnackBreakMutationResponse {
+  snackBreak: SnackBreakEntryDto;
+  generatedTimeOff: TimeOffEntryDto | null;
 }
 
 export const sessionService = {
@@ -59,5 +80,43 @@ export const sessionService = {
 
   async removeTimeOff(entryId: string): Promise<void> {
     await apiClient.delete(`/time-off/${entryId}`);
+  },
+
+  async startSnackBreak(
+    workDate: string,
+    payload?: StartSnackBreakPayload,
+  ): Promise<{ snackBreak: SnackBreakEntryDto }> {
+    const response = await apiClient.post<{ snackBreak: SnackBreakEntryDto }>(
+      `/sessions/${workDate}/snack-breaks/start`,
+      payload ?? {},
+    );
+    return response.data;
+  },
+
+  async stopSnackBreak(
+    workDate: string,
+    id: string,
+    payload?: StopSnackBreakPayload,
+  ): Promise<SnackBreakMutationResponse> {
+    const response = await apiClient.post<SnackBreakMutationResponse>(
+      `/sessions/${workDate}/snack-breaks/${id}/stop`,
+      payload ?? {},
+    );
+    return response.data;
+  },
+
+  async updateSnackBreak(
+    id: string,
+    payload: UpdateSnackBreakPayload,
+  ): Promise<SnackBreakMutationResponse> {
+    const response = await apiClient.patch<SnackBreakMutationResponse>(
+      `/snack-breaks/${id}`,
+      payload,
+    );
+    return response.data;
+  },
+
+  async removeSnackBreak(id: string): Promise<void> {
+    await apiClient.delete(`/snack-breaks/${id}`);
   },
 };

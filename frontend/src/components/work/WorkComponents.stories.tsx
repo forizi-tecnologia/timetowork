@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { DailySummaryCard } from './DailySummaryCard';
 import { LiveTimerCard } from './LiveTimerCard';
 import { MonthlySummaryCard } from './MonthlySummaryCard';
+import { SnackBreakModal } from './SnackBreakModal';
 import { TimeOffBar } from './TimeOffBar';
 import { WorkTimelineCard, type TimelineStepMeta } from './WorkTimelineCard';
 
@@ -81,6 +82,9 @@ function TimeOffExpandedDemo() {
       onSubmitManual={e => e.preventDefault()}
       onEditEntry={() => undefined}
       onRemoveEntry={() => undefined}
+      snackActive
+      snackCountdown="14:22"
+      onOpenSnackModal={() => undefined}
     />
   );
 }
@@ -97,6 +101,7 @@ export const DailyAndMonthlySummaries: Story = {
           morningMinutes: 240,
           lunchMinutes: 60,
           afternoonMinutes: null,
+          snackMinutes: 15,
           timeOffMinutes: 0,
           workedMinutes: 240,
           extraMinutes: 0,
@@ -126,5 +131,52 @@ export const DailyAndMonthlySummaries: Story = {
         }}
       />
     </div>
+  ),
+};
+
+export const SnackBreakRoutine: Story = {
+  render: () => (
+    <SnackBreakModal
+      open
+      onClose={() => undefined}
+      snackBreakMode="TWO_PERIODS"
+      snackBreakMinutes={15}
+      events={{ start: '08:30', lunch: '12:00', return: '13:00', end: null }}
+      snackBreaks={[
+        {
+          id: 'sb-1',
+          period: 'MORNING',
+          start: '10:00',
+          end: '10:15',
+          startIso: '2026-12-13T10:00:00.000Z',
+          endIso: '2026-12-13T10:15:00.000Z',
+        },
+        {
+          id: 'sb-2',
+          period: 'AFTERNOON',
+          start: '15:30',
+          end: null,
+          startIso: '2026-12-13T15:30:00.000Z',
+          endIso: null,
+        },
+      ]}
+      activeSnack={{
+        id: 'sb-2',
+        period: 'AFTERNOON',
+        start: '15:30',
+        end: null,
+        startIso: '2026-12-13T15:30:00.000Z',
+        endIso: null,
+      }}
+      remainingSeconds={862}
+      locked={false}
+      submitting={false}
+      timeFormat="24h"
+      errorMessage=""
+      onStartSnack={() => undefined}
+      onStopSnack={() => undefined}
+      onUpdateSnack={async () => true}
+      onDeleteSnack={() => undefined}
+    />
   ),
 };

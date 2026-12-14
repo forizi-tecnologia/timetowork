@@ -4,6 +4,7 @@ import { Button, ConfirmDialog, DatePicker, Input, Modal, TimeInput } from '@/co
 import { DailySummaryCard } from '@/components/work/DailySummaryCard';
 import { LiveTimerCard } from '@/components/work/LiveTimerCard';
 import { MonthlySummaryCard } from '@/components/work/MonthlySummaryCard';
+import { SnackBreakModal } from '@/components/work/SnackBreakModal';
 import { TimeOffBar } from '@/components/work/TimeOffBar';
 import { WorkTimelineCard, type TimelineStepMeta } from '@/components/work/WorkTimelineCard';
 import { useI18n } from '@/hooks/useI18n';
@@ -13,27 +14,39 @@ import { usePreferences } from '@/hooks/usePreferences';
 import { interpolate, type TranslationSchema } from '@/locales';
 import { scheduleService } from '@/services/scheduleService';
 import { sessionService } from '@/services/sessionService';
-import type { WorkBalanceDto, WorkScheduleDto, WorkSessionDto } from '@/types/work';
+import type {
+  SnackBreakEntryDto,
+  TimeOffEntryDto,
+  WorkBalanceDto,
+  WorkScheduleDto,
+  WorkSessionDto,
+} from '@/types/work';
 import {
   DEFAULT_EXPECTED_DAILY_MINUTES,
   DEFAULT_MIN_LUNCH_MINUTES,
+  DEFAULT_SNACK_BREAK_MINUTES,
+  DEFAULT_SNACK_BREAK_MODE,
   DEFAULT_TOLERANCE_MINUTES,
   DEFAULT_WORKING_DAYS,
   TIME_OFF_REASON_MAX_LENGTH,
+  buildTimestampOnWorkDate,
   calculateDailySummary,
   calculateExpectedFinish,
   calculateLiveWorkProgress,
+  formatCountdownMMSS,
   formatDisplayTime,
   formatDuration,
   formatLongWorkDate,
   getCurrentTimeHHMM,
   getEventsToClear,
+  getSnackBreakStartBlockReason,
   getTodayWorkDate,
   isoToLocalHHMM,
   localHHMMToIso,
   toMinutes,
   validateTimeOffEntry,
   validateWorkEvents,
+  type LocalSnackBreakEntry,
   type LocalTimeOffEntry,
   type WorkDayEvents,
   type WorkEventKey,
@@ -47,6 +60,37 @@ const TRACKING_STEP_META: TimelineStepMeta[] = [
 ];
 
 const LIVE_TICK_INTERVAL_MS = 30_000;
+const SNACK_TIMER_INTERVAL_MS = 1_000;
+const SECONDS_PER_MINUTE = 60;
+const MS_PER_SECOND = 1_000;
+const MS_PER_MINUTE = 60_000;
+const SELECTED_DATE_STORAGE_KEY = 'ttw_selected_work_date';
+const WORK_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function readSavedSelectedDate(fallbackDate: string): string {
+  if (typeof window === 'undefined') return fallbackDate;
+
+  try {
+    const saved = window.localStorage.getItem(SELECTED_DATE_STORAGE_KEY);
+
+    if (saved && WORK_DATE_REGEX.test(saved)) return saved;
+  } catch {
+    // ignore storage errors
+  }
+
+  return fallbackDate;
+}
+
+function persistSelectedDate(nextDate: string, todayDate: string): void {
+  if (typeof window === 'undefined') return;
+
+  try {
+    if (nextDate === todayDate) window.localStorage.removeItem(SELECTED_DATE_STORAGE_KEY);
+    else window.localStorage.setItem(SELECTED_DATE_STORAGE_KEY, nextDate);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 const STEP_PAYLOAD_FIELD: Record<WorkEventKey, 'startTime' | 'lunchTime' | 'returnTime' | 'endTime'> = {
   start: 'startTime',
@@ -99,13 +143,43 @@ function mapDtoToEvents(dto: WorkSessionDto): WorkDayEvents {
   };
 }
 
-function mapDtoToTimeOffs(dto: WorkSessionDto): LocalTimeOffEntry[] {
-  return dto.timeOffs.map(entry => ({
+function mapTimeOffDtoToLocal(entry: TimeOffEntryDto): LocalTimeOffEntry {
+  return {
     id: entry.id,
     start: isoToLocalHHMM(entry.startTime) ?? '',
     end: isoToLocalHHMM(entry.endTime) ?? '',
     reason: entry.reason ?? undefined,
-  }));
+    snackBreakEntryId: entry.snackBreakEntryId ?? null,
+  };
+}
+
+function mapDtoToTimeOffs(dto: WorkSessionDto): LocalTimeOffEntry[] {
+  return dto.timeOffs.map(mapTimeOffDtoToLocal);
+}
+
+function mapSnackBreakDtoToLocal(entry: SnackBreakEntryDto): LocalSnackBreakEntry {
+  return {
+    id: entry.id,
+    period: entry.period,
+    start: isoToLocalHHMM(entry.startTime) ?? '',
+    end: isoToLocalHHMM(entry.endTime),
+    startIso: entry.startTime,
+    endIso: entry.endTime,
+  };
+}
+
+function computeTimeOffDtoDurationMinutes(entry: TimeOffEntryDto): number {
+  const startHHMM = isoToLocalHHMM(entry.startTime) ?? '';
+  const endHHMM = isoToLocalHHMM(entry.endTime) ?? '';
+  const diffMin = toMinutes(endHHMM) - toMinutes(startHHMM);
+
+  if (diffMin > 0) return diffMin;
+
+  const diffMs = Date.parse(entry.endTime) - Date.parse(entry.startTime);
+
+  if (Number.isNaN(diffMs) || diffMs <= 0) return 1;
+
+  return Math.max(1, Math.round(diffMs / MS_PER_MINUTE));
 }
 
 export function DashboardPage() {
@@ -121,14 +195,19 @@ export function DashboardPage() {
     i18nRef.current = { t, translateApiError };
   }, [t, translateApiError]);
 
-  const [selectedDate, setSelectedDate] = useState(todayDate);
+  const [selectedDate, setSelectedDate] = useState(() => readSavedSelectedDate(todayDate));
   const [unlocked, setUnlocked] = useState(false);
 
   const [schedule, setSchedule] = useState<WorkScheduleDto | null>(null);
   const [balance, setBalance] = useState<WorkBalanceDto | null>(null);
   const [events, setEvents] = useState<WorkDayEvents>(EMPTY_EVENTS);
   const [timeOffs, setTimeOffs] = useState<LocalTimeOffEntry[]>([]);
+  const [snackBreaks, setSnackBreaks] = useState<LocalSnackBreakEntry[]>([]);
   const [submitting, setSubmitting] = useState(false);
+
+  const [snackModalOpen, setSnackModalOpen] = useState(false);
+  const [snackModalError, setSnackModalError] = useState('');
+  const [snackNowMs, setSnackNowMs] = useState(() => Date.now());
 
   const [editingStep, setEditingStep] = useState<WorkEventKey | null>(null);
   const [manualStepTime, setManualStepTime] = useState('');
@@ -156,6 +235,27 @@ export function DashboardPage() {
   const workingDays = schedule?.workingDays ?? DEFAULT_WORKING_DAYS;
   const minOvertimeMinutes = schedule?.minOvertimeMinutes ?? DEFAULT_TOLERANCE_MINUTES;
   const minOwedMinutes = schedule?.minOwedMinutes ?? DEFAULT_TOLERANCE_MINUTES;
+  const snackBreakMode = schedule?.snackBreakMode ?? DEFAULT_SNACK_BREAK_MODE;
+  const snackBreakMinutes = schedule?.snackBreakMinutes ?? DEFAULT_SNACK_BREAK_MINUTES;
+
+  const activeSnack = useMemo(
+    () => snackBreaks.find(entry => entry.endIso === null) ?? null,
+    [snackBreaks],
+  );
+
+  useEffect(() => {
+    if (!activeSnack) return;
+
+    setSnackNowMs(Date.now());
+
+    const intervalId = window.setInterval(() => {
+      setSnackNowMs(Date.now());
+    }, SNACK_TIMER_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [activeSnack]);
 
   useEffect(() => {
     if (!viewingToday || events.end !== null) return;
@@ -174,6 +274,7 @@ export function DashboardPage() {
   const applySessionDto = useCallback((dto: WorkSessionDto) => {
     setEvents(mapDtoToEvents(dto));
     setTimeOffs(mapDtoToTimeOffs(dto));
+    setSnackBreaks((dto.snackBreaks ?? []).map(mapSnackBreakDtoToLocal));
   }, []);
 
   const refreshBalance = useCallback(async () => {
@@ -224,6 +325,7 @@ export function DashboardPage() {
   function handleDateChange(nextDate: string): void {
     if (!nextDate || nextDate === selectedDate) return;
 
+    persistSelectedDate(nextDate, todayDate);
     setSelectedDate(nextDate);
     setUnlocked(false);
     setActiveTimeOffStart(null);
@@ -231,6 +333,8 @@ export function DashboardPage() {
     setEditingStep(null);
     setEditingTimeOffId(null);
     setPendingClearStep(null);
+    setSnackModalOpen(false);
+    setSnackModalError('');
   }
 
   const expectedFinish = useMemo(
@@ -240,13 +344,28 @@ export function DashboardPage() {
 
   const dailySummary = useMemo(
     () =>
-      calculateDailySummary(events, timeOffs, selectedDate, {
-        expectedDailyMinutes,
-        workingDays,
-        minOvertimeMinutes,
-        minOwedMinutes,
-      }),
-    [events, timeOffs, selectedDate, expectedDailyMinutes, workingDays, minOvertimeMinutes, minOwedMinutes],
+      calculateDailySummary(
+        events,
+        timeOffs,
+        selectedDate,
+        {
+          expectedDailyMinutes,
+          workingDays,
+          minOvertimeMinutes,
+          minOwedMinutes,
+        },
+        snackBreaks,
+      ),
+    [
+      events,
+      timeOffs,
+      selectedDate,
+      expectedDailyMinutes,
+      workingDays,
+      minOvertimeMinutes,
+      minOwedMinutes,
+      snackBreaks,
+    ],
   );
 
   const liveProgress = useMemo(
@@ -664,6 +783,174 @@ export function DashboardPage() {
     }
   }
 
+  const snackStartBlockReason = getSnackBreakStartBlockReason(
+    events,
+    snackBreaks,
+    snackBreakMode,
+    snackBreakMinutes,
+    locked,
+  );
+
+  const snackRemainingSeconds = useMemo(() => {
+    if (!activeSnack) return null;
+
+    const startMs = Date.parse(activeSnack.startIso);
+
+    if (Number.isNaN(startMs)) return null;
+
+    const effectiveNowMs = viewingToday
+      ? snackNowMs
+      : Date.parse(buildTimestampOnWorkDate(selectedDate, new Date(snackNowMs)));
+    const allowanceSeconds = snackBreakMinutes * SECONDS_PER_MINUTE;
+    const elapsedSeconds = Math.max(0, Math.floor((effectiveNowMs - startMs) / MS_PER_SECOND));
+    return allowanceSeconds - elapsedSeconds;
+  }, [activeSnack, selectedDate, snackBreakMinutes, snackNowMs, viewingToday]);
+
+  const snackExceeded =
+    activeSnack !== null && snackRemainingSeconds !== null && snackRemainingSeconds < 0;
+  const snackCountdown =
+    activeSnack !== null && snackRemainingSeconds !== null
+      ? formatCountdownMMSS(snackRemainingSeconds)
+      : null;
+
+  function handleOpenSnackModal(): void {
+    setSnackModalError('');
+
+    if (!activeSnack && snackStartBlockReason === 'morning_used')
+      notification.warning(t.dashboard.snackBreak.disabledReasons.morning_used);
+
+    setSnackModalOpen(true);
+  }
+
+  async function handleStartSnackBreak(): Promise<void> {
+    if (submitting || locked) return;
+
+    setSubmitting(true);
+    setSnackModalError('');
+    try {
+      const { snackBreak } = viewingToday
+        ? await sessionService.startSnackBreak(selectedDate)
+        : await sessionService.startSnackBreak(selectedDate, {
+            startTime: buildTimestampOnWorkDate(selectedDate),
+          });
+      const mapped = mapSnackBreakDtoToLocal(snackBreak);
+      setSnackBreaks(prev => [...prev.filter(item => item.id !== mapped.id), mapped]);
+      setSnackNowMs(Date.now());
+      await refreshBalance();
+      notification.success(t.dashboard.snackBreak.notifications.started);
+    } catch (error) {
+      const message = translateApiError(error, t.dashboard.notifications.genericRetry);
+      setSnackModalError(message);
+      notification.error(t.dashboard.snackBreak.notifications.startErrorTitle, message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleStopSnackBreak(id: string): Promise<void> {
+    if (submitting || locked) return;
+
+    setSubmitting(true);
+    setSnackModalError('');
+    try {
+      const stopPayload = viewingToday
+        ? { delayReason: t.dashboard.snackBreak.delayReason }
+        : {
+            endTime: buildTimestampOnWorkDate(selectedDate),
+            delayReason: t.dashboard.snackBreak.delayReason,
+          };
+      const { snackBreak, generatedTimeOff } = await sessionService.stopSnackBreak(
+        selectedDate,
+        id,
+        stopPayload,
+      );
+      const mapped = mapSnackBreakDtoToLocal(snackBreak);
+      setSnackBreaks(prev => prev.map(item => (item.id === id ? mapped : item)));
+
+      if (generatedTimeOff) {
+        const mappedTimeOff = mapTimeOffDtoToLocal(generatedTimeOff);
+        setTimeOffs(prev => [
+          ...prev.filter(item => item.id !== mappedTimeOff.id && item.snackBreakEntryId !== id),
+          mappedTimeOff,
+        ]);
+        const overtimeMinutes = computeTimeOffDtoDurationMinutes(generatedTimeOff);
+        notification.success(
+          interpolate(t.dashboard.snackBreak.notifications.completedWithTimeOff, {
+            duration: formatDuration(overtimeMinutes),
+          }),
+        );
+        await refreshBalance();
+        return;
+      }
+
+      notification.success(t.dashboard.snackBreak.notifications.completed);
+      await refreshBalance();
+    } catch (error) {
+      const message = translateApiError(error, t.dashboard.notifications.genericRetry);
+      setSnackModalError(message);
+      notification.error(t.dashboard.snackBreak.notifications.stopErrorTitle, message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleUpdateSnackBreak(
+    id: string,
+    startHHMM: string,
+    endHHMM: string,
+  ): Promise<boolean> {
+    if (submitting || locked) return false;
+
+    setSubmitting(true);
+    setSnackModalError('');
+    try {
+      const { snackBreak, generatedTimeOff } = await sessionService.updateSnackBreak(id, {
+        startTime: localHHMMToIso(selectedDate, startHHMM),
+        endTime: localHHMMToIso(selectedDate, endHHMM),
+        delayReason: t.dashboard.snackBreak.delayReason,
+      });
+      const mapped = mapSnackBreakDtoToLocal(snackBreak);
+      setSnackBreaks(prev => prev.map(item => (item.id === id ? mapped : item)));
+      setTimeOffs(prev => {
+        const withoutLinked = prev.filter(item => item.snackBreakEntryId !== id);
+
+        if (!generatedTimeOff) return withoutLinked;
+
+        const mappedTimeOff = mapTimeOffDtoToLocal(generatedTimeOff);
+        return [...withoutLinked.filter(item => item.id !== mappedTimeOff.id), mappedTimeOff];
+      });
+      await refreshBalance();
+      notification.success(t.dashboard.snackBreak.notifications.updated);
+      return true;
+    } catch (error) {
+      const message = translateApiError(error, t.dashboard.notifications.genericRetry);
+      setSnackModalError(message);
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDeleteSnackBreak(id: string): Promise<void> {
+    if (submitting || locked) return;
+
+    setSubmitting(true);
+    setSnackModalError('');
+    try {
+      await sessionService.removeSnackBreak(id);
+      setSnackBreaks(prev => prev.filter(item => item.id !== id));
+      setTimeOffs(prev => prev.filter(item => item.snackBreakEntryId !== id));
+      await refreshBalance();
+      notification.success(t.dashboard.snackBreak.notifications.removed);
+    } catch (error) {
+      const message = translateApiError(error, t.dashboard.notifications.genericRetry);
+      setSnackModalError(message);
+      notification.error(t.dashboard.snackBreak.notifications.removeErrorTitle, message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const pageHeading = viewingToday ? t.dashboard.headingToday : t.dashboard.headingHistory;
   const formattedWorkDate = useMemo(
     () => formatLongWorkDate(selectedDate, locale),
@@ -769,7 +1056,12 @@ export function DashboardPage() {
         />
       </div>
 
-      <DailySummaryCard daily={dailySummary} liveProgress={liveProgress} />
+      <DailySummaryCard
+        daily={dailySummary}
+        liveProgress={liveProgress}
+        snackActive={activeSnack !== null}
+        onOpenSnackModal={handleOpenSnackModal}
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
         <TimeOffBar
@@ -799,6 +1091,10 @@ export function DashboardPage() {
           onSubmitManual={e => void handleAddManualTimeOff(e)}
           onEditEntry={handleOpenEditTimeOff}
           onRemoveEntry={id => void handleRemoveTimeOff(id)}
+          snackActive={activeSnack !== null}
+          snackCountdown={snackCountdown}
+          snackExceeded={snackExceeded}
+          onOpenSnackModal={handleOpenSnackModal}
         />
 
         <MonthlySummaryCard balance={balance} />
@@ -911,6 +1207,29 @@ export function DashboardPage() {
           if (pendingClearStep) void executeClearStep(pendingClearStep);
         }}
         onCancel={() => setPendingClearStep(null)}
+      />
+
+      <SnackBreakModal
+        open={snackModalOpen}
+        onClose={() => {
+          setSnackModalOpen(false);
+          setSnackModalError('');
+        }}
+        snackBreakMode={snackBreakMode}
+        snackBreakMinutes={snackBreakMinutes}
+        events={events}
+        snackBreaks={snackBreaks}
+        activeSnack={activeSnack}
+        remainingSeconds={snackRemainingSeconds}
+        locked={locked}
+        submitting={submitting}
+        timeFormat={timeFormat}
+        errorMessage={snackModalError}
+        onStartSnack={handleStartSnackBreak}
+        onStopSnack={handleStopSnackBreak}
+        onUpdateSnack={handleUpdateSnackBreak}
+        onDeleteSnack={handleDeleteSnackBreak}
+        onClearError={() => setSnackModalError('')}
       />
     </div>
   );

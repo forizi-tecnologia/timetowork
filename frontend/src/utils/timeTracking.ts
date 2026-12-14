@@ -2,6 +2,7 @@ import type { TimeFormat } from '@/hooks/usePreferences';
 import { interpolate, type TranslationSchema } from '@/locales';
 import { enUS } from '@/locales/en-US';
 import type { SupportedLocale } from '@/types/auth';
+import type { SnackBreakMode, SnackPeriod } from '@/types/work';
 
 export type WorkEventKey = 'start' | 'lunch' | 'return' | 'end';
 export type WorkdayPhase =
@@ -44,13 +45,34 @@ export interface LocalTimeOffEntry {
   start: string;
   end: string;
   reason?: string;
+  snackBreakEntryId?: string | null;
 }
+
+export interface LocalSnackBreakEntry {
+  id: string;
+  period: SnackPeriod;
+  start: string;
+  end: string | null;
+  startIso: string;
+  endIso: string | null;
+}
+
+export type SnackStartBlockReason =
+  | 'locked'
+  | 'zero_allowance'
+  | 'workday_not_started'
+  | 'workday_ended'
+  | 'on_lunch'
+  | 'morning_used'
+  | 'limit_reached';
 
 export const WORK_EVENT_ORDER: WorkEventKey[] = ['start', 'lunch', 'return', 'end'];
 export const DEFAULT_EXPECTED_DAILY_MINUTES = 480;
 export const DEFAULT_MIN_LUNCH_MINUTES = 60;
 export const DEFAULT_TOLERANCE_MINUTES = 12;
 export const DEFAULT_WORKING_DAYS = [1, 2, 3, 4, 5];
+export const DEFAULT_SNACK_BREAK_MODE: SnackBreakMode = 'TWO_PERIODS';
+export const DEFAULT_SNACK_BREAK_MINUTES = 15;
 export const TIME_OFF_REASON_MAX_LENGTH = 100;
 export const EMPTY_TIME_DISPLAY = '--:--';
 
@@ -58,6 +80,7 @@ export interface DailySummary {
   morningMinutes: number | null;
   lunchMinutes: number | null;
   afternoonMinutes: number | null;
+  snackMinutes: number;
   timeOffMinutes: number;
   workedMinutes: number | null;
   extraMinutes: number;
@@ -75,6 +98,7 @@ export interface DailySummaryOptions {
 const SUNDAY_ISO_DAY = 7;
 
 const MINUTES_PER_HOUR = 60;
+const SECONDS_PER_MINUTE = 60;
 const MINUTES_PER_DAY = 1440;
 const NOON_HOUR = 12;
 const MAX_HOUR_24 = 23;
@@ -92,6 +116,24 @@ export function localHHMMToIso(workDate: string, hhmm: string): string {
   const [year, month, day] = workDate.split('-').map(Number);
   const [hour, minute] = hhmm.split(':').map(Number);
   return new Date(year, month - 1, day, hour, minute, 0, 0).toISOString();
+}
+
+export function buildTimestampOnWorkDate(
+  workDate: string,
+  referenceNow: Date = new Date(),
+): string {
+  if (workDate === getTodayWorkDate(referenceNow)) return referenceNow.toISOString();
+
+  const [year, month, day] = workDate.split('-').map(Number);
+  return new Date(
+    year,
+    month - 1,
+    day,
+    referenceNow.getHours(),
+    referenceNow.getMinutes(),
+    referenceNow.getSeconds(),
+    referenceNow.getMilliseconds(),
+  ).toISOString();
 }
 
 export function isoToLocalHHMM(iso: string | null): string | null {
@@ -165,6 +207,61 @@ export function formatDuration(minutes: number): string {
   if (mins === 0) return `${hrs}h`;
 
   return `${hrs}h ${mins}m`;
+}
+
+export function calculateSnackMinutes(snackBreaks: LocalSnackBreakEntry[]): number {
+  let total = 0;
+
+  for (const entry of snackBreaks) {
+    if (!entry.end) continue;
+
+    const startMin = toMinutes(entry.start);
+    const endMin = toMinutes(entry.end);
+
+    if (startMin !== -1 && endMin !== -1 && endMin > startMin)
+      total += endMin - startMin;
+  }
+
+  return total;
+}
+
+export function formatCountdownMMSS(remainingSeconds: number): string {
+  const wholeSeconds = Math.trunc(remainingSeconds);
+  const prefix = wholeSeconds < 0 ? '-' : '';
+  const absSeconds = Math.abs(wholeSeconds);
+  const mins = Math.floor(absSeconds / SECONDS_PER_MINUTE);
+  const secs = absSeconds % SECONDS_PER_MINUTE;
+  return `${prefix}${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function getSnackBreakStartBlockReason(
+  events: WorkDayEvents,
+  snackBreaks: LocalSnackBreakEntry[],
+  snackBreakMode: SnackBreakMode,
+  snackBreakMinutes: number,
+  locked: boolean,
+): SnackStartBlockReason | null {
+  if (locked) return 'locked';
+
+  if (snackBreakMinutes <= 0) return 'zero_allowance';
+
+  if (!events.start) return 'workday_not_started';
+
+  if (events.end !== null) return 'workday_ended';
+
+  if (events.lunch !== null && events.return === null) return 'on_lunch';
+
+  if (snackBreakMode === 'SINGLE_PERIOD')
+    return snackBreaks.length >= 1 ? 'limit_reached' : null;
+
+  if (snackBreaks.length >= 2) return 'limit_reached';
+
+  const currentPeriod: SnackPeriod = events.return !== null ? 'AFTERNOON' : 'MORNING';
+  const periodUsed = snackBreaks.some(entry => entry.period === currentPeriod);
+
+  if (!periodUsed) return null;
+
+  return currentPeriod === 'MORNING' ? 'morning_used' : 'limit_reached';
 }
 
 export function getEventsToClear(events: WorkDayEvents, target: WorkEventKey): WorkEventKey[] {
@@ -327,6 +424,7 @@ export function calculateDailySummary(
   timeOffs: LocalTimeOffEntry[],
   workDate: string,
   options: DailySummaryOptions = {},
+  snackBreaks: LocalSnackBreakEntry[] = [],
 ): DailySummary {
   const expectedDailyMinutes = options.expectedDailyMinutes ?? DEFAULT_EXPECTED_DAILY_MINUTES;
   const workingDays = options.workingDays ?? DEFAULT_WORKING_DAYS;
@@ -393,6 +491,7 @@ export function calculateDailySummary(
     morningMinutes,
     lunchMinutes,
     afternoonMinutes,
+    snackMinutes: calculateSnackMinutes(snackBreaks),
     timeOffMinutes: totalTimeOff,
     workedMinutes,
     extraMinutes,

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
@@ -24,6 +24,10 @@ vi.mock('@/services/sessionService', () => ({
     addTimeOff: vi.fn(),
     updateTimeOff: vi.fn(),
     removeTimeOff: vi.fn(),
+    startSnackBreak: vi.fn(),
+    stopSnackBreak: vi.fn(),
+    updateSnackBreak: vi.fn(),
+    removeSnackBreak: vi.fn(),
   },
 }));
 
@@ -77,6 +81,7 @@ function makeSession(overrides: Partial<WorkSessionDto> = {}): WorkSessionDto {
     endTime: null,
     notes: null,
     timeOffs: [],
+    snackBreaks: [],
     ...overrides,
   };
 }
@@ -522,5 +527,222 @@ describe('DashboardPage', () => {
     });
 
     expect(screen.getByText('13:00')).toBeInTheDocument();
+  });
+
+  it('should start snack break countdown, keep live pill running after minimizing, and complete within allowance', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(localHHMMToIso(TODAY, '10:00')));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+      }),
+    );
+    vi.mocked(sessionService.startSnackBreak).mockResolvedValue({
+      snackBreak: {
+        id: 'sb-1',
+        workSessionId: 'session-1',
+        period: 'MORNING',
+        startTime: localHHMMToIso(TODAY, '10:00'),
+        endTime: null,
+      },
+    });
+    vi.mocked(sessionService.stopSnackBreak).mockResolvedValue({
+      snackBreak: {
+        id: 'sb-1',
+        workSessionId: 'session-1',
+        period: 'MORNING',
+        startTime: localHHMMToIso(TODAY, '10:00'),
+        endTime: localHHMMToIso(TODAY, '10:12'),
+      },
+      generatedTimeOff: null,
+    });
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Start snack' })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Start snack' }));
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Snack Break')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Start' }));
+
+    await waitFor(() => {
+      expect(sessionService.startSnackBreak).toHaveBeenCalledWith(TODAY);
+    });
+    expect(within(dialog).getByTestId('snack-countdown')).toHaveTextContent('15:00');
+
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    await waitFor(() => {
+      expect(within(dialog).getByTestId('snack-countdown')).toHaveTextContent('14:55');
+    });
+
+    await user.click(within(dialog).getByRole('button', { name: 'Minimize' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Snack · 14:55/ })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('button', { name: /Snack break/ })).getByText('(in progress)'),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Snack · 14:55/ }));
+    const reopenedDialog = screen.getByRole('dialog');
+
+    await user.click(within(reopenedDialog).getByRole('button', { name: 'Stop' }));
+
+    await waitFor(() => {
+      expect(sessionService.stopSnackBreak).toHaveBeenCalledWith(TODAY, 'sb-1', {
+        delayReason: 'Snack break delay',
+      });
+    });
+
+    expect(screen.getByText('Snack break completed.')).toBeInTheDocument();
+    expect(within(reopenedDialog).getByText('10:00 – 10:12')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start snack' })).toBeInTheDocument();
+  });
+
+  it('should record generated time off when stopping snack break over allowance and allow editing and deleting snack breaks', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(localHHMMToIso(TODAY, '10:00')));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:30'),
+        snackBreaks: [
+          {
+            id: 'sb-1',
+            workSessionId: 'session-1',
+            period: 'MORNING',
+            startTime: localHHMMToIso(TODAY, '10:00'),
+            endTime: null,
+          },
+        ],
+      }),
+    );
+    vi.mocked(sessionService.stopSnackBreak).mockResolvedValue({
+      snackBreak: {
+        id: 'sb-1',
+        workSessionId: 'session-1',
+        period: 'MORNING',
+        startTime: localHHMMToIso(TODAY, '10:00'),
+        endTime: localHHMMToIso(TODAY, '10:20'),
+      },
+      generatedTimeOff: {
+        id: 'to-snack-1',
+        workSessionId: 'session-1',
+        snackBreakEntryId: 'sb-1',
+        startTime: localHHMMToIso(TODAY, '10:15'),
+        endTime: localHHMMToIso(TODAY, '10:20'),
+        reason: 'Snack break delay',
+      },
+    });
+    vi.mocked(sessionService.updateSnackBreak).mockResolvedValue({
+      snackBreak: {
+        id: 'sb-1',
+        workSessionId: 'session-1',
+        period: 'MORNING',
+        startTime: localHHMMToIso(TODAY, '10:00'),
+        endTime: localHHMMToIso(TODAY, '10:14'),
+      },
+      generatedTimeOff: null,
+    });
+    vi.mocked(sessionService.removeSnackBreak).mockResolvedValue(undefined);
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Snack · 15:00/ })).toBeInTheDocument();
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(16 * 60 * 1000);
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Snack · -01:00/ })).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Snack · -01:00/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(
+      within(dialog).getByText('Exceeding allowance — overtime will be recorded as time off'),
+    ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Stop' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Snack break completed. 5m recorded as time off.')).toBeInTheDocument();
+    });
+    expect(screen.getByText('1 entry · 5m')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Edit Morning snack break' }));
+    const endHourInput = within(dialog).getByLabelText(/^End time/, { selector: 'input' });
+    const endMinuteInput = within(dialog).getByLabelText('Minutes (End time)');
+    await user.clear(endHourInput);
+    await user.clear(endMinuteInput);
+    await user.type(endHourInput, '1014');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => {
+      expect(sessionService.updateSnackBreak).toHaveBeenCalledWith('sb-1', {
+        startTime: localHHMMToIso(TODAY, '10:00'),
+        endTime: localHHMMToIso(TODAY, '10:14'),
+        delayReason: 'Snack break delay',
+      });
+    });
+    expect(screen.getByText('Snack break updated.')).toBeInTheDocument();
+    expect(screen.getByText('No time off recorded')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Delete Morning snack break' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
+
+    await waitFor(() => {
+      expect(sessionService.removeSnackBreak).toHaveBeenCalledWith('sb-1');
+    });
+    expect(screen.getByText('Snack break removed.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Recorded today')).not.toBeInTheDocument();
+  });
+
+  it('should show floating notification when morning snack break is already used and persist manually selected date across reload', async () => {
+    const user = userEvent.setup();
+    const savedPastDate = '2026-12-01';
+    window.localStorage.setItem('ttw_selected_work_date', savedPastDate);
+
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        workDate: savedPastDate,
+        startTime: localHHMMToIso(savedPastDate, '08:30'),
+        snackBreaks: [
+          {
+            id: 'sb-morning',
+            workSessionId: 'session-1',
+            period: 'MORNING',
+            startTime: localHHMMToIso(savedPastDate, '10:00'),
+            endTime: localHHMMToIso(savedPastDate, '10:15'),
+          },
+        ],
+      }),
+    );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(sessionService.getByDate).toHaveBeenCalledWith(savedPastDate);
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Unlock day for editing' }));
+    await user.click(screen.getByRole('button', { name: 'Start snack' }));
+
+    expect(
+      screen.getAllByText(
+        'Morning snack break already recorded. Next snack break is only available in the afternoon.',
+      ).length,
+    ).toBeGreaterThanOrEqual(2);
   });
 });

@@ -4,14 +4,18 @@ import {
   calculateDailySummary,
   calculateExpectedFinish,
   calculateLiveWorkProgress,
+  calculateSnackMinutes,
   clearWorkEventAndFollowing,
+  formatCountdownMMSS,
   formatDisplayTime,
   formatLongWorkDate,
   formatWorkDateDDMMYYYY,
   getEventsToClear,
   getNextPendingEvent,
+  getSnackBreakStartBlockReason,
   validateTimeOffEntry,
   validateWorkEvents,
+  type LocalSnackBreakEntry,
   type WorkDayEvents,
 } from '../timeTracking';
 
@@ -197,6 +201,7 @@ describe('timeTracking utils', () => {
         morningMinutes: 210,
         lunchMinutes: 60,
         afternoonMinutes: 260,
+        snackMinutes: 0,
         timeOffMinutes: 30,
         workedMinutes: 470,
         extraMinutes: 0,
@@ -328,6 +333,83 @@ describe('timeTracking utils', () => {
       expect(pastIncomplete.phase).toBe('working_afternoon');
       expect(pastIncomplete.workedMinutes).toBe(240);
       expect(pastIncomplete.afternoonElapsedMinutes).toBeNull();
+    });
+  });
+
+  describe('snack break helpers', () => {
+    const sampleSnacks: LocalSnackBreakEntry[] = [
+      {
+        id: 'sb-1',
+        period: 'MORNING',
+        start: '10:00',
+        end: '10:15',
+        startIso: '2026-12-13T10:00:00.000Z',
+        endIso: '2026-12-13T10:15:00.000Z',
+      },
+      {
+        id: 'sb-2',
+        period: 'AFTERNOON',
+        start: '15:30',
+        end: '15:42',
+        startIso: '2026-12-13T15:30:00.000Z',
+        endIso: '2026-12-13T15:42:00.000Z',
+      },
+      {
+        id: 'sb-active',
+        period: 'AFTERNOON',
+        start: '16:00',
+        end: null,
+        startIso: '2026-12-13T16:00:00.000Z',
+        endIso: null,
+      },
+    ];
+
+    it('should sum only completed snack break durations in calculateSnackMinutes and DailySummary', () => {
+      expect(calculateSnackMinutes([])).toBe(0);
+      expect(calculateSnackMinutes(sampleSnacks)).toBe(27);
+
+      const summary = calculateDailySummary(
+        { start: '08:30', lunch: '12:00', return: '13:00', end: '17:30' },
+        [],
+        '2026-12-13',
+        {},
+        sampleSnacks.slice(0, 2),
+      );
+      expect(summary.snackMinutes).toBe(27);
+      expect(summary.workedMinutes).toBe(480);
+    });
+
+    it('should format positive, zero, and negative countdown seconds in MM:SS', () => {
+      expect(formatCountdownMMSS(900)).toBe('15:00');
+      expect(formatCountdownMMSS(895)).toBe('14:55');
+      expect(formatCountdownMMSS(0)).toBe('00:00');
+      expect(formatCountdownMMSS(-1)).toBe('-00:01');
+      expect(formatCountdownMMSS(-75)).toBe('-01:15');
+    });
+
+    it('should evaluate start block reasons based on workday state and schedule mode', () => {
+      const morningEvents: WorkDayEvents = { start: '08:30', lunch: null, return: null, end: null };
+      const lunchEvents: WorkDayEvents = { start: '08:30', lunch: '12:00', return: null, end: null };
+      const afternoonEvents: WorkDayEvents = { start: '08:30', lunch: '12:00', return: '13:00', end: null };
+      const endedEvents: WorkDayEvents = { start: '08:30', lunch: '12:00', return: '13:00', end: '17:30' };
+
+      expect(getSnackBreakStartBlockReason(morningEvents, [], 'TWO_PERIODS', 15, true)).toBe('locked');
+      expect(getSnackBreakStartBlockReason(morningEvents, [], 'TWO_PERIODS', 0, false)).toBe('zero_allowance');
+      expect(
+        getSnackBreakStartBlockReason({ start: null, lunch: null, return: null, end: null }, [], 'TWO_PERIODS', 15, false),
+      ).toBe('workday_not_started');
+      expect(getSnackBreakStartBlockReason(endedEvents, [], 'TWO_PERIODS', 15, false)).toBe('workday_ended');
+      expect(getSnackBreakStartBlockReason(lunchEvents, [], 'TWO_PERIODS', 15, false)).toBe('on_lunch');
+      expect(getSnackBreakStartBlockReason(morningEvents, [], 'TWO_PERIODS', 15, false)).toBeNull();
+      expect(
+        getSnackBreakStartBlockReason(morningEvents, [sampleSnacks[0]], 'TWO_PERIODS', 15, false),
+      ).toBe('morning_used');
+      expect(
+        getSnackBreakStartBlockReason(afternoonEvents, [sampleSnacks[0]], 'TWO_PERIODS', 15, false),
+      ).toBeNull();
+      expect(
+        getSnackBreakStartBlockReason(afternoonEvents, [sampleSnacks[0]], 'SINGLE_PERIOD', 15, false),
+      ).toBe('limit_reached');
     });
   });
 });

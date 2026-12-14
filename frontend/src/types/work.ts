@@ -1,5 +1,14 @@
 export type ScheduleType = 'CONTINUOUS' | 'SPLIT';
 export type SnackBreakMode = 'TWO_PERIODS' | 'SINGLE_PERIOD';
+export type SnackPeriod = 'MORNING' | 'AFTERNOON';
+
+export interface SnackBreakEntryDto {
+  id: string;
+  workSessionId: string;
+  period: SnackPeriod;
+  startTime: string;
+  endTime: string | null;
+}
 
 export interface WorkScheduleDto {
   id: string;
@@ -37,6 +46,7 @@ export interface UpdateWorkScheduleRequest {
 export interface TimeOffEntryDto {
   id: string;
   workSessionId: string;
+  snackBreakEntryId?: string | null;
   startTime: string;
   endTime: string;
   reason: string | null;
@@ -51,6 +61,7 @@ export interface WorkSessionDto {
   endTime: string | null;
   notes: string | null;
   timeOffs: TimeOffEntryDto[];
+  snackBreaks: SnackBreakEntryDto[];
 }
 
 export interface UpsertWorkSessionRequest {

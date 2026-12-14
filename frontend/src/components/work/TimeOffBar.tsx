@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   ChevronUp,
+  Coffee,
   PauseCircle,
   Pencil,
   Play,
@@ -42,6 +43,10 @@ export interface TimeOffBarProps {
   onSubmitManual: (event: FormEvent) => void;
   onEditEntry: (entry: LocalTimeOffEntry) => void;
   onRemoveEntry: (id: string) => void;
+  snackActive?: boolean;
+  snackCountdown?: string | null;
+  snackExceeded?: boolean;
+  onOpenSnackModal?: () => void;
 }
 
 const EMPTY_DURATION_LABEL = '--';
@@ -67,6 +72,10 @@ export function TimeOffBar({
   onSubmitManual,
   onEditEntry,
   onRemoveEntry,
+  snackActive = false,
+  snackCountdown = null,
+  snackExceeded = false,
+  onOpenSnackModal,
 }: TimeOffBarProps) {
   const { t } = useI18n();
   const timerVariant = activeTimer ? 'danger' : 'primary';
@@ -93,7 +102,29 @@ export function TimeOffBar({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenSnackModal && (
+            <Button
+              variant={snackActive && snackExceeded ? 'danger' : 'secondary'}
+              size="sm"
+              onClick={onOpenSnackModal}
+              className={
+                snackActive && !snackExceeded
+                  ? 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25'
+                  : ''
+              }
+            >
+              <Coffee className="h-3.5 w-3.5" aria-hidden="true" />
+              {snackActive && snackCountdown ? (
+                <span className="tabular-nums">
+                  {t.dashboard.snackBreak.activePillPrefix} · {snackCountdown}
+                </span>
+              ) : (
+                <span>{t.dashboard.snackBreak.triggerButton}</span>
+              )}
+            </Button>
+          )}
+
           <Button
             variant={timerVariant}
             size="sm"

@@ -6,6 +6,8 @@ import { formatDuration, type DailySummary, type LiveWorkProgress } from '@/util
 export interface DailySummaryCardProps {
   daily: DailySummary;
   liveProgress?: LiveWorkProgress;
+  snackActive?: boolean;
+  onOpenSnackModal?: () => void;
 }
 
 const ZERO_DURATION = '0m';
@@ -32,7 +34,12 @@ function formatSummaryDuration(
   };
 }
 
-export function DailySummaryCard({ daily, liveProgress }: DailySummaryCardProps) {
+export function DailySummaryCard({
+  daily,
+  liveProgress,
+  snackActive = false,
+  onOpenSnackModal,
+}: DailySummaryCardProps) {
   const { t } = useI18n();
   const phase = liveProgress?.phase;
 
@@ -63,6 +70,7 @@ export function DailySummaryCard({ daily, liveProgress }: DailySummaryCardProps)
   const morningMetric = formatSummaryDuration(morningValue, morningActive);
   const lunchMetric = formatSummaryDuration(lunchValue, lunchActive);
   const afternoonMetric = formatSummaryDuration(afternoonValue, afternoonActive);
+  const snackMetric = formatSummaryDuration(daily.snackMinutes, snackActive);
   const workedMetric = formatSummaryDuration(workedValue, workedActive);
 
   const dailyTimeOffLabel =
@@ -97,9 +105,8 @@ export function DailySummaryCard({ daily, liveProgress }: DailySummaryCardProps)
     {
       key: 'snackBreak',
       label: t.dashboard.summary.snackBreak,
-      active: false,
-      value: ZERO_DURATION,
-      toneClass: MUTED_VALUE_CLASS,
+      active: snackActive,
+      ...snackMetric,
     },
     {
       key: 'timeOff',
@@ -152,10 +159,10 @@ export function DailySummaryCard({ daily, liveProgress }: DailySummaryCardProps)
             const tileClass = metric.active
               ? 'border-sky-200 bg-sky-50/70 dark:border-sky-500/40 dark:bg-sky-500/10'
               : 'border-slate-100 bg-slate-50/70 dark:border-slate-800/80 dark:bg-obsidian-950/60';
-
-            return (
-              <div key={metric.key} className={`rounded-xl border px-3 py-2.5 ${tileClass}`}>
-                <p className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            const baseTileClass = `flex flex-col items-start justify-start rounded-xl border px-3 py-2.5 text-left ${tileClass}`;
+            const content = (
+              <>
+                <p className="w-full truncate text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   {metric.label}
                 </p>
                 <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
@@ -168,6 +175,24 @@ export function DailySummaryCard({ daily, liveProgress }: DailySummaryCardProps)
                     </span>
                   )}
                 </div>
+              </>
+            );
+
+            if (metric.key === 'snackBreak' && onOpenSnackModal)
+              return (
+                <button
+                  key={metric.key}
+                  type="button"
+                  onClick={onOpenSnackModal}
+                  className={`w-full transition-colors hover:border-sky-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:hover:border-sky-500/50 ${baseTileClass}`}
+                >
+                  {content}
+                </button>
+              );
+
+            return (
+              <div key={metric.key} className={baseTileClass}>
+                {content}
               </div>
             );
           })}
