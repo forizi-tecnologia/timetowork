@@ -1,7 +1,7 @@
 ---
 name: frontend-dev
 description: Senior Frontend Engineer (React 19 + TypeScript + Vite + Tailwind CSS + React Router + Axios + Vitest) — Implements TimeToWork UI, reusable components, hooks, and services strictly following code-style-frontend and ui-components rules.
-mainAgent: true
+mainAgent: false
 subagent: true
 model: inherit
 tools:
