@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { AuthContext, type AuthContextValue } from '@/hooks/useAuth';
 import { ProfilePage } from '@/pages/auth/ProfilePage';
 import { authService } from '@/services/authService';
 import type { SupportedLocale, UserDto } from '@/types/auth';
+import type { GoogleCredentialResponse, GoogleIdConfiguration } from '@/types/google';
 
 function installMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -43,6 +44,7 @@ vi.mock('@/services/authService', () => ({
   authService: {
     getMe: vi.fn(),
     login: vi.fn(),
+    loginWithGoogle: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
     forgotPassword: vi.fn(),
@@ -51,27 +53,40 @@ vi.mock('@/services/authService', () => ({
     updateProfile: vi.fn(),
     changePassword: vi.fn(),
     deleteAccount: vi.fn(),
+    getGoogleConfig: vi.fn(),
+    getGoogleNonce: vi.fn(),
+    previewGoogleLink: vi.fn(),
+    linkGoogle: vi.fn(),
+    unlinkGoogle: vi.fn(),
   },
 }));
 
 const SAMPLE_USER: UserDto = {
   id: 'user-1',
   email: 'alice@example.com',
+  secondaryEmail: null,
+  hasPassword: true,
+  googleLinked: false,
+  googleEmail: null,
   name: 'Alice Silva',
   rules: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
   lastLoginAt: null,
 };
 
-function renderProfilePage(locale: SupportedLocale = 'en-US') {
+function renderProfilePage(
+  locale: SupportedLocale = 'en-US',
+  userOverride: UserDto = SAMPLE_USER,
+) {
   const storage = installMemoryStorage();
   storage.setItem(LOCALE_STORAGE_KEY, locale);
 
   const setAuthenticatedUser = vi.fn();
   const authValue: AuthContextValue = {
-    user: SAMPLE_USER,
+    user: userOverride,
     loading: false,
     login: vi.fn(),
+    loginWithGoogle: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
     setAuthenticatedUser,
@@ -87,6 +102,8 @@ function renderProfilePage(locale: SupportedLocale = 'en-US') {
               <MemoryRouter initialEntries={['/profile']}>
                 <Routes>
                   <Route path="/profile" element={<ProfilePage />} />
+                  <Route path="/terms" element={<div>Terms Destination</div>} />
+                  <Route path="/privacy" element={<div>Privacy Destination</div>} />
                   <Route path="/" element={<div>Landing Destination</div>} />
                 </Routes>
               </MemoryRouter>
@@ -103,10 +120,12 @@ function renderProfilePage(locale: SupportedLocale = 'en-US') {
 describe('ProfilePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(authService.getGoogleConfig).mockResolvedValue({ enabled: false, clientId: null });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    delete window.google;
   });
 
   it('should display read-only email and update profile name', async () => {
@@ -136,6 +155,253 @@ describe('ProfilePage', () => {
     });
     expect(setAuthenticatedUser).toHaveBeenCalledWith(updatedUser);
     expect(screen.getByText('Profile updated.')).toBeInTheDocument();
+  });
+
+  it('should render secondary email input when user has a secondary email', () => {
+    renderProfilePage('en-US', {
+      ...SAMPLE_USER,
+      email: 'alice.google@gmail.com',
+      secondaryEmail: 'alice@example.com',
+      googleLinked: true,
+      googleEmail: 'alice.google@gmail.com',
+    });
+
+    const secondaryInput = screen.getByLabelText('Secondary email');
+    expect(secondaryInput).toBeDisabled();
+    expect(secondaryInput).toHaveValue('alice@example.com');
+    expect(
+      screen.getByText('Your previous email remains valid for password sign-in and password reset.'),
+    ).toBeInTheDocument();
+  });
+
+  it('should handle previewGoogleLink with emailWillChange confirm dialog cancel and confirm flows', async () => {
+    const user = userEvent.setup();
+    let gsiCallback: ((response: GoogleCredentialResponse) => void) | null = null;
+    window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn((config: GoogleIdConfiguration) => {
+            gsiCallback = config.callback;
+          }),
+          renderButton: vi.fn((parent: HTMLElement) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Continue with Google';
+            parent.appendChild(btn);
+          }),
+        },
+      },
+    };
+
+    vi.mocked(authService.getGoogleConfig).mockResolvedValue({
+      enabled: true,
+      clientId: 'google-client-id',
+    });
+    vi.mocked(authService.getGoogleNonce)
+      .mockResolvedValueOnce({ nonce: 'nonce-1', clientId: 'google-client-id' })
+      .mockResolvedValueOnce({ nonce: 'nonce-2', clientId: 'google-client-id' });
+    vi.mocked(authService.previewGoogleLink).mockResolvedValue({
+      googleEmail: 'alice.google@gmail.com',
+      emailWillChange: true,
+      currentEmail: 'alice@example.com',
+    });
+
+    const linkedUser: UserDto = {
+      ...SAMPLE_USER,
+      email: 'alice.google@gmail.com',
+      secondaryEmail: 'alice@example.com',
+      googleLinked: true,
+      googleEmail: 'alice.google@gmail.com',
+    };
+    vi.mocked(authService.linkGoogle).mockResolvedValue(linkedUser);
+
+    const { setAuthenticatedUser } = renderProfilePage('en-US');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-google-link-button')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      gsiCallback?.({ credential: 'google-link-jwt' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Update primary email?')).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/Connecting alice\.google@gmail\.com will set it as your primary account email/),
+    ).toBeInTheDocument();
+
+    // Cancel does not call linkGoogle and refreshes nonce
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(authService.linkGoogle).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(authService.getGoogleNonce).toHaveBeenCalledTimes(2);
+    });
+
+    // Trigger again and confirm
+    await act(async () => {
+      gsiCallback?.({ credential: 'google-link-jwt-2' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Update primary email?')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Connect Google' }));
+
+    await waitFor(() => {
+      expect(authService.linkGoogle).toHaveBeenCalledWith({
+        credential: 'google-link-jwt-2',
+        locale: 'en-US',
+      });
+    });
+
+    expect(setAuthenticatedUser).toHaveBeenCalledWith(linkedUser);
+    expect(screen.getByText('Google account connected.')).toBeInTheDocument();
+  });
+
+  it('should link Google directly when previewGoogleLink returns emailWillChange=false', async () => {
+    let gsiCallback: ((response: GoogleCredentialResponse) => void) | null = null;
+    window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn((config: GoogleIdConfiguration) => {
+            gsiCallback = config.callback;
+          }),
+          renderButton: vi.fn((parent: HTMLElement) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Continue with Google';
+            parent.appendChild(btn);
+          }),
+        },
+      },
+    };
+
+    vi.mocked(authService.getGoogleConfig).mockResolvedValue({
+      enabled: true,
+      clientId: 'google-client-id',
+    });
+    vi.mocked(authService.getGoogleNonce).mockResolvedValue({
+      nonce: 'nonce-1',
+      clientId: 'google-client-id',
+    });
+    vi.mocked(authService.previewGoogleLink).mockResolvedValue({
+      googleEmail: 'alice@example.com',
+      emailWillChange: false,
+      currentEmail: 'alice@example.com',
+    });
+
+    const linkedUser: UserDto = {
+      ...SAMPLE_USER,
+      googleLinked: true,
+      googleEmail: 'alice@example.com',
+    };
+    vi.mocked(authService.linkGoogle).mockResolvedValue(linkedUser);
+
+    const { setAuthenticatedUser } = renderProfilePage('en-US');
+
+    await waitFor(() => {
+      expect(screen.getByTestId('profile-google-link-button')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      gsiCallback?.({ credential: 'same-email-jwt' });
+    });
+
+    await waitFor(() => {
+      expect(authService.linkGoogle).toHaveBeenCalledWith({
+        credential: 'same-email-jwt',
+        locale: 'en-US',
+      });
+    });
+    expect(screen.queryByText('Update primary email?')).not.toBeInTheDocument();
+    expect(setAuthenticatedUser).toHaveBeenCalledWith(linkedUser);
+    expect(screen.getByText('Google account connected.')).toBeInTheDocument();
+  });
+
+  it('should confirm and disconnect Google when user has a password', async () => {
+    const user = userEvent.setup();
+    const unlinkedUser: UserDto = {
+      ...SAMPLE_USER,
+      email: 'alice.google@gmail.com',
+      secondaryEmail: 'alice@example.com',
+      googleLinked: false,
+      googleEmail: null,
+    };
+    vi.mocked(authService.unlinkGoogle).mockResolvedValue(unlinkedUser);
+
+    const { setAuthenticatedUser } = renderProfilePage('en-US', {
+      ...SAMPLE_USER,
+      email: 'alice.google@gmail.com',
+      secondaryEmail: 'alice@example.com',
+      hasPassword: true,
+      googleLinked: true,
+      googleEmail: 'alice.google@gmail.com',
+    });
+
+    expect(screen.getByText('alice.google@gmail.com')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Disconnect Google' }));
+    expect(screen.getByText('Disconnect Google account?')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Your primary email will not revert to your secondary email/),
+    ).toBeInTheDocument();
+
+    const confirmButtons = screen.getAllByRole('button', { name: 'Disconnect Google' });
+    await user.click(confirmButtons[confirmButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(authService.unlinkGoogle).toHaveBeenCalledWith({ locale: 'en-US' });
+    });
+
+    expect(setAuthenticatedUser).toHaveBeenCalledWith(unlinkedUser);
+    expect(screen.getByText('Google account disconnected.')).toBeInTheDocument();
+  });
+
+  it('should block unlink with warning and show Set Password copy when hasPassword is false', async () => {
+    const user = userEvent.setup();
+    const passwordSetUser: UserDto = {
+      ...SAMPLE_USER,
+      hasPassword: true,
+      googleLinked: true,
+      googleEmail: 'alice@example.com',
+    };
+    vi.mocked(authService.changePassword).mockResolvedValue(passwordSetUser);
+
+    const { setAuthenticatedUser } = renderProfilePage('en-US', {
+      ...SAMPLE_USER,
+      hasPassword: false,
+      googleLinked: true,
+      googleEmail: 'alice@example.com',
+    });
+
+    expect(
+      screen.getByText('Set a password below before disconnecting your Google account.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Set Password' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Disconnect Google' }));
+    expect(screen.queryByText('Disconnect Google account?')).not.toBeInTheDocument();
+    expect(authService.unlinkGoogle).not.toHaveBeenCalled();
+    expect(
+      screen.getByText('Set a password before disconnecting your Google account.'),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/^New password/i), 'NewStrong1!');
+    await user.type(screen.getByLabelText(/^Confirm new password/i), 'NewStrong1!');
+    await user.click(screen.getByRole('button', { name: 'Set password' }));
+
+    await waitFor(() => {
+      expect(authService.changePassword).toHaveBeenCalledWith({
+        password: 'NewStrong1!',
+        confirmPassword: 'NewStrong1!',
+      });
+    });
+
+    expect(setAuthenticatedUser).toHaveBeenCalledWith(passwordSetUser);
+    expect(screen.getByText('Password set.')).toBeInTheDocument();
   });
 
   it('should validate and update password with two fields and reset inputs', async () => {
@@ -229,5 +495,18 @@ describe('ProfilePage', () => {
     expect(authService.deleteAccount).toHaveBeenCalledWith({ confirmation: 'confirmo' });
     expect(setAuthenticatedUser).toHaveBeenCalledWith(null);
     expect(screen.getByText('Sua conta foi excluída definitivamente.')).toBeInTheDocument();
+  });
+
+  it('should navigate to Terms of Use and Privacy Policy from profile legal buttons', async () => {
+    const user = userEvent.setup();
+    renderProfilePage('pt-BR');
+
+    await user.click(screen.getByRole('button', { name: 'Termos de Uso' }));
+    expect(screen.getByText('Terms Destination')).toBeInTheDocument();
+
+    renderProfilePage('en-US');
+
+    await user.click(screen.getByRole('button', { name: 'Privacy Policy' }));
+    expect(screen.getByText('Privacy Destination')).toBeInTheDocument();
   });
 });

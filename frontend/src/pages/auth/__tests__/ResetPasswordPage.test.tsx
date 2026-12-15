@@ -54,6 +54,10 @@ vi.mock('@/services/authService', () => ({
 const SAMPLE_USER: UserDto = {
   id: 'user-1',
   email: 'dev@forizi.com.br',
+  secondaryEmail: null,
+  hasPassword: true,
+  googleLinked: false,
+  googleEmail: null,
   name: 'Dev User',
   rules: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
@@ -66,6 +70,7 @@ function renderResetPassword(initialEntry: string) {
     user: null,
     loading: false,
     login: vi.fn(),
+    loginWithGoogle: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
     setAuthenticatedUser,

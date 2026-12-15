@@ -12,6 +12,7 @@ vi.mock('@/services/authService', () => ({
   authService: {
     getMe: vi.fn(),
     login: vi.fn(),
+    loginWithGoogle: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
     forgotPassword: vi.fn(),
@@ -23,6 +24,10 @@ vi.mock('@/services/authService', () => ({
 const SAMPLE_USER: UserDto = {
   id: 'user-1',
   email: 'dev@forizi.com.br',
+  secondaryEmail: null,
+  hasPassword: true,
+  googleLinked: false,
+  googleEmail: null,
   name: 'Dev User',
   rules: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
@@ -41,7 +46,8 @@ function make401Error(): AxiosError {
 }
 
 function AuthProbe() {
-  const { user, loading, login, register, logout, setAuthenticatedUser } = useAuth();
+  const { user, loading, login, loginWithGoogle, register, logout, setAuthenticatedUser } =
+    useAuth();
 
   return (
     <div>
@@ -52,6 +58,12 @@ function AuthProbe() {
         onClick={() => void login({ email: 'dev@forizi.com.br', password: 'Password1!' })}
       >
         Login
+      </button>
+      <button
+        type="button"
+        onClick={() => void loginWithGoogle({ credential: 'google-jwt', locale: 'en-US' })}
+      >
+        Google Login
       </button>
       <button
         type="button"
@@ -145,5 +157,33 @@ describe('AuthProvider', () => {
     });
 
     expect(screen.getByTestId('user-email')).toHaveTextContent('anonymous');
+  });
+
+  it('should update user on loginWithGoogle', async () => {
+    const user = userEvent.setup();
+    vi.mocked(authService.getMe).mockRejectedValue(make401Error());
+    vi.mocked(authService.loginWithGoogle).mockResolvedValue({
+      ...SAMPLE_USER,
+      googleLinked: true,
+      googleEmail: 'dev@forizi.com.br',
+    });
+
+    render(
+      <AuthProvider>
+        <AuthProbe />
+      </AuthProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('loading')).toHaveTextContent('false');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Google Login' }));
+
+    expect(authService.loginWithGoogle).toHaveBeenCalledWith({
+      credential: 'google-jwt',
+      locale: 'en-US',
+    });
+    expect(screen.getByTestId('user-email')).toHaveTextContent('dev@forizi.com.br');
   });
 });

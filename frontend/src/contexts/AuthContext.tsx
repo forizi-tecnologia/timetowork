@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { AuthContext, type AuthContextValue } from '@/hooks/useAuth';
 import { AUTH_UNAUTHORIZED_EVENT } from '@/services/apiClient';
 import { authService } from '@/services/authService';
-import type { LoginPayload, RegisterPayload, UserDto } from '@/types/auth';
+import type { GoogleLoginPayload, LoginPayload, RegisterPayload, UserDto } from '@/types/auth';
 
 const HTTP_UNAUTHORIZED = 401;
 
@@ -51,6 +51,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return authenticatedUser;
   }, []);
 
+  const loginWithGoogle = useCallback(async (payload: GoogleLoginPayload) => {
+    const authenticatedUser = await authService.loginWithGoogle(payload);
+    setUser(authenticatedUser);
+    return authenticatedUser;
+  }, []);
+
   const register = useCallback(async (payload: RegisterPayload) => {
     const authenticatedUser = await authService.register(payload);
     setUser(authenticatedUser);
@@ -91,12 +97,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       login,
+      loginWithGoogle,
       register,
       logout,
       setAuthenticatedUser,
       refreshUser,
     }),
-    [user, loading, login, register, logout, setAuthenticatedUser, refreshUser],
+    [user, loading, login, loginWithGoogle, register, logout, setAuthenticatedUser, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

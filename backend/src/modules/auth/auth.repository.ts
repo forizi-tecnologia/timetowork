@@ -1,12 +1,18 @@
-import type { PasswordResetToken, Session, User } from '@prisma/client';
+import type { PasswordResetToken, Prisma, Session, UserExternalLogin } from '@prisma/client';
 import { prisma } from '../../shared/database/prisma';
 import { ValidationError } from '../../shared/errors/AppError';
-import type { ActiveSessionRecord } from './auth.types';
+import {
+  GOOGLE_PROVIDER,
+  type ActiveSessionRecord,
+  type UserWithExternalLogins,
+} from './auth.types';
 
 export interface CreateUserWithScheduleInput {
   name: string;
   email: string;
   passwordHash: string;
+  secondaryEmail?: string | null;
+  hasPassword?: boolean;
 }
 
 export interface CreateSessionInput {
@@ -36,11 +42,54 @@ export interface UpdatePasswordAndRotateSessionInput {
   newSessionExpiresAt: Date;
 }
 
+export interface UpdateUserEmailsInput {
+  userId: string;
+  email: string;
+  secondaryEmail: string | null;
+}
+
+export interface CreateExternalLoginInput {
+  userId: string;
+  provider: string;
+  providerUserId: string;
+  email: string;
+  emailVerified: boolean;
+  lastLoginAt?: Date;
+}
+
+export interface UpdateExternalLoginActivityInput {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  lastLoginAt?: Date;
+}
+
+export type ExternalLoginWithUser = UserExternalLogin & {
+  user: UserWithExternalLogins;
+};
+
 export interface IAuthRepository {
-  findUserByEmail(email: string): Promise<User | null>;
-  findUserById(userId: string): Promise<User | null>;
-  createUserWithDefaultSchedule(input: CreateUserWithScheduleInput): Promise<User>;
-  createSession(input: CreateSessionInput): Promise<Session>;
+  acquireEmailLocks(emails: string[], tx?: Prisma.TransactionClient): Promise<void>;
+  findUserByEmail(email: string, tx?: Prisma.TransactionClient): Promise<UserWithExternalLogins | null>;
+  findUserByLoginEmail(
+    email: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins | null>;
+  findAllUsersByAnyEmail(
+    email: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins[]>;
+  isEmailTaken(
+    email: string,
+    exceptUserId?: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean>;
+  findUserById(userId: string, tx?: Prisma.TransactionClient): Promise<UserWithExternalLogins | null>;
+  createUserWithDefaultSchedule(
+    input: CreateUserWithScheduleInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins>;
+  createSession(input: CreateSessionInput, tx?: Prisma.TransactionClient): Promise<Session>;
   findActiveSessionByTokenHash(tokenHash: string): Promise<ActiveSessionRecord | null>;
   deleteSessionByTokenHash(tokenHash: string): Promise<void>;
   invalidateUnusedResetTokensForUser(userId: string): Promise<void>;
@@ -50,47 +99,167 @@ export interface IAuthRepository {
   ): Promise<PasswordResetToken>;
   deleteResetTokenByHash(tokenHash: string): Promise<void>;
   findResetTokenByHash(tokenHash: string): Promise<PasswordResetToken | null>;
-  completePasswordReset(input: CompletePasswordResetInput): Promise<User>;
-  updateUserName(userId: string, name: string): Promise<User | null>;
-  updateLastLoginAt(userId: string, loggedInAt: Date): Promise<void>;
-  updatePasswordAndRotateSession(input: UpdatePasswordAndRotateSessionInput): Promise<User | null>;
+  completePasswordReset(input: CompletePasswordResetInput): Promise<UserWithExternalLogins>;
+  updateUserName(userId: string, name: string): Promise<UserWithExternalLogins | null>;
+  updateLastLoginAt(userId: string, loggedInAt: Date, tx?: Prisma.TransactionClient): Promise<void>;
+  updateUserEmails(
+    input: UpdateUserEmailsInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins>;
+  updatePasswordAndRotateSession(
+    input: UpdatePasswordAndRotateSessionInput,
+  ): Promise<UserWithExternalLogins | null>;
   deleteUserById(userId: string): Promise<boolean>;
+  findExternalLoginBySubject(
+    provider: string,
+    providerUserId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<ExternalLoginWithUser | null>;
+  createExternalLogin(
+    input: CreateExternalLoginInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserExternalLogin>;
+  updateExternalLoginActivity(
+    input: UpdateExternalLoginActivityInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserExternalLogin>;
+  deleteExternalLoginByUserAndProvider(
+    userId: string,
+    provider: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean>;
+}
+
+const GOOGLE_LOGIN_INCLUDE = {
+  externalLogins: {
+    where: { provider: GOOGLE_PROVIDER },
+  },
+} as const;
+
+function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
 }
 
 export class AuthRepository implements IAuthRepository {
-  async findUserByEmail(email: string): Promise<User | null> {
-    return prisma.user.findUnique({
-      where: { email },
+  async acquireEmailLocks(emails: string[], tx?: Prisma.TransactionClient): Promise<void> {
+    if (!tx) return;
+
+    const uniqueSortedEmails = Array.from(
+      new Set(emails.map(normalizeEmail).filter(email => email.length > 0)),
+    ).sort();
+
+    for (const email of uniqueSortedEmails)
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${email}))`;
+  }
+
+  async findUserByEmail(
+    email: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins | null> {
+    const client = tx ?? prisma;
+
+    return client.user.findUnique({
+      where: { email: normalizeEmail(email) },
+      include: GOOGLE_LOGIN_INCLUDE,
     });
   }
 
-  async findUserById(userId: string): Promise<User | null> {
-    return prisma.user.findUnique({
+  async findUserByLoginEmail(
+    email: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins | null> {
+    const client = tx ?? prisma;
+    const normalized = normalizeEmail(email);
+
+    return client.user.findFirst({
+      where: {
+        OR: [{ email: normalized }, { secondaryEmail: normalized }],
+      },
+      include: GOOGLE_LOGIN_INCLUDE,
+    });
+  }
+
+  async findAllUsersByAnyEmail(
+    email: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins[]> {
+    const client = tx ?? prisma;
+    const normalized = normalizeEmail(email);
+
+    return client.user.findMany({
+      where: {
+        OR: [{ email: normalized }, { secondaryEmail: normalized }],
+      },
+      include: GOOGLE_LOGIN_INCLUDE,
+    });
+  }
+
+  async isEmailTaken(
+    email: string,
+    exceptUserId?: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const client = tx ?? prisma;
+    const normalized = normalizeEmail(email);
+
+    const existing = await client.user.findFirst({
+      where: {
+        ...(exceptUserId ? { id: { not: exceptUserId } } : {}),
+        OR: [{ email: normalized }, { secondaryEmail: normalized }],
+      },
+      select: { id: true },
+    });
+
+    return Boolean(existing);
+  }
+
+  async findUserById(
+    userId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins | null> {
+    const client = tx ?? prisma;
+
+    return client.user.findUnique({
       where: { id: userId },
+      include: GOOGLE_LOGIN_INCLUDE,
     });
   }
 
-  async createUserWithDefaultSchedule(input: CreateUserWithScheduleInput): Promise<User> {
-    return prisma.$transaction(async tx => {
-      const user = await tx.user.create({
+  async createUserWithDefaultSchedule(
+    input: CreateUserWithScheduleInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins> {
+    const runCreate = async (client: Prisma.TransactionClient): Promise<UserWithExternalLogins> => {
+      const user = await client.user.create({
         data: {
           name: input.name,
-          email: input.email,
+          email: normalizeEmail(input.email),
+          secondaryEmail: input.secondaryEmail ? normalizeEmail(input.secondaryEmail) : null,
           passwordHash: input.passwordHash,
+          hasPassword: input.hasPassword ?? true,
           lastLoginAt: new Date(),
         },
       });
 
-      await tx.workSchedule.create({
+      await client.workSchedule.create({
         data: { userId: user.id },
       });
 
-      return user;
-    });
+      return { ...user, externalLogins: [] };
+    };
+
+    if (tx) return runCreate(tx);
+
+    return prisma.$transaction(runCreate);
   }
 
-  async createSession(input: CreateSessionInput): Promise<Session> {
-    return prisma.session.create({
+  async createSession(
+    input: CreateSessionInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<Session> {
+    const client = tx ?? prisma;
+
+    return client.session.create({
       data: {
         userId: input.userId,
         tokenHash: input.tokenHash,
@@ -177,7 +346,9 @@ export class AuthRepository implements IAuthRepository {
     });
   }
 
-  async completePasswordReset(input: CompletePasswordResetInput): Promise<User> {
+  async completePasswordReset(
+    input: CompletePasswordResetInput,
+  ): Promise<UserWithExternalLogins> {
     return prisma.$transaction(async tx => {
       const now = new Date();
       const claimed = await tx.passwordResetToken.updateMany({
@@ -197,7 +368,11 @@ export class AuthRepository implements IAuthRepository {
 
       const updatedUser = await tx.user.update({
         where: { id: input.userId },
-        data: { passwordHash: input.passwordHash },
+        data: {
+          passwordHash: input.passwordHash,
+          hasPassword: true,
+        },
+        include: GOOGLE_LOGIN_INCLUDE,
       });
 
       await tx.passwordResetToken.deleteMany({
@@ -223,11 +398,12 @@ export class AuthRepository implements IAuthRepository {
     });
   }
 
-  async updateUserName(userId: string, name: string): Promise<User | null> {
+  async updateUserName(userId: string, name: string): Promise<UserWithExternalLogins | null> {
     try {
       return await prisma.user.update({
         where: { id: userId },
         data: { name },
+        include: GOOGLE_LOGIN_INCLUDE,
       });
     } catch (error) {
       if (isRecordNotFoundError(error)) return null;
@@ -236,21 +412,47 @@ export class AuthRepository implements IAuthRepository {
     }
   }
 
-  async updateLastLoginAt(userId: string, loggedInAt: Date): Promise<void> {
-    await prisma.user.update({
+  async updateLastLoginAt(
+    userId: string,
+    loggedInAt: Date,
+    tx?: Prisma.TransactionClient,
+  ): Promise<void> {
+    const client = tx ?? prisma;
+
+    await client.user.update({
       where: { id: userId },
       data: { lastLoginAt: loggedInAt },
     });
   }
 
+  async updateUserEmails(
+    input: UpdateUserEmailsInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserWithExternalLogins> {
+    const client = tx ?? prisma;
+
+    return client.user.update({
+      where: { id: input.userId },
+      data: {
+        email: normalizeEmail(input.email),
+        secondaryEmail: input.secondaryEmail ? normalizeEmail(input.secondaryEmail) : null,
+      },
+      include: GOOGLE_LOGIN_INCLUDE,
+    });
+  }
+
   async updatePasswordAndRotateSession(
     input: UpdatePasswordAndRotateSessionInput,
-  ): Promise<User | null> {
+  ): Promise<UserWithExternalLogins | null> {
     try {
       return await prisma.$transaction(async tx => {
         const updatedUser = await tx.user.update({
           where: { id: input.userId },
-          data: { passwordHash: input.passwordHash },
+          data: {
+            passwordHash: input.passwordHash,
+            hasPassword: true,
+          },
+          include: GOOGLE_LOGIN_INCLUDE,
         });
 
         await tx.session.deleteMany({
@@ -285,6 +487,75 @@ export class AuthRepository implements IAuthRepository {
 
       throw error;
     }
+  }
+
+  async findExternalLoginBySubject(
+    provider: string,
+    providerUserId: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<ExternalLoginWithUser | null> {
+    const client = tx ?? prisma;
+
+    return client.userExternalLogin.findUnique({
+      where: {
+        provider_providerUserId: {
+          provider,
+          providerUserId,
+        },
+      },
+      include: {
+        user: {
+          include: GOOGLE_LOGIN_INCLUDE,
+        },
+      },
+    });
+  }
+
+  async createExternalLogin(
+    input: CreateExternalLoginInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserExternalLogin> {
+    const client = tx ?? prisma;
+
+    return client.userExternalLogin.create({
+      data: {
+        userId: input.userId,
+        provider: input.provider,
+        providerUserId: input.providerUserId,
+        email: normalizeEmail(input.email),
+        emailVerified: input.emailVerified,
+        ...(input.lastLoginAt !== undefined ? { lastLoginAt: input.lastLoginAt } : {}),
+      },
+    });
+  }
+
+  async updateExternalLoginActivity(
+    input: UpdateExternalLoginActivityInput,
+    tx?: Prisma.TransactionClient,
+  ): Promise<UserExternalLogin> {
+    const client = tx ?? prisma;
+
+    return client.userExternalLogin.update({
+      where: { id: input.id },
+      data: {
+        email: normalizeEmail(input.email),
+        emailVerified: input.emailVerified,
+        ...(input.lastLoginAt !== undefined ? { lastLoginAt: input.lastLoginAt } : {}),
+      },
+    });
+  }
+
+  async deleteExternalLoginByUserAndProvider(
+    userId: string,
+    provider: string,
+    tx?: Prisma.TransactionClient,
+  ): Promise<boolean> {
+    const client = tx ?? prisma;
+    const result = await client.userExternalLogin.deleteMany({
+      where: { userId, provider },
+    });
+
+    return result.count > 0;
   }
 }
 

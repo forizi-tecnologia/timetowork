@@ -47,4 +47,5 @@ export const env = {
   emailFromName: process.env.EMAIL_FROM_NAME ?? 'Time to Work',
   appBaseUrl: process.env.APP_BASE_URL ?? 'http://localhost:5173',
   sessionTtlDays: parsePositiveInt(process.env.SESSION_TTL_DAYS, DEFAULT_SESSION_TTL_DAYS),
+  googleClientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
 };

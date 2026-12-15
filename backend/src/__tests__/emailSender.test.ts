@@ -94,4 +94,64 @@ describe('SmtpEmailSender', () => {
     expect(ptMail.html).toContain('Maria &amp; José');
     expect(ptMail.html).toContain(resetUrl);
   });
+
+  it('should render localized Google auth notice templates and escape HTML', async () => {
+    const sendMailMock = jest.fn().mockResolvedValue({ messageId: 'msg-2' });
+    const fakeTransporter = {
+      sendMail: sendMailMock,
+    } as unknown as Transporter;
+
+    const sender = new SmtpEmailSender(
+      {
+        host: 'smtp.gmail.com',
+        port: 587,
+        username: 'noreply@timetowork.app',
+        password: 'app-password',
+        fromName: 'Time to Work',
+      },
+      fakeTransporter,
+    );
+
+    await sender.sendGoogleLinkedEmail({
+      to: 'old@example.com',
+      name: '<Alice>',
+      googleEmail: 'new@example.com',
+      previousEmail: 'old@example.com',
+      emailChanged: true,
+      locale: 'en-US',
+    });
+
+    await sender.sendGoogleUnlinkedEmail({
+      to: 'new@example.com',
+      name: 'Alice',
+      locale: 'pt-BR',
+    });
+
+    await sender.sendSecondaryPasswordResetNoticeEmail({
+      to: 'primary@example.com',
+      name: 'Alice',
+      secondaryEmail: 'secondary@example.com',
+      locale: 'en-US',
+    });
+
+    expect(sendMailMock).toHaveBeenCalledTimes(3);
+
+    const linkedMail = sendMailMock.mock.calls[0][0] as { subject: string; html: string };
+    const unlinkedMail = sendMailMock.mock.calls[1][0] as { subject: string; text: string };
+    const secondaryResetMail = sendMailMock.mock.calls[2][0] as {
+      subject: string;
+      text: string;
+    };
+
+    expect(linkedMail.subject).toBe('Google account linked to Time to Work');
+    expect(linkedMail.html).toContain('&lt;Alice&gt;');
+    expect(linkedMail.html).toContain('new@example.com');
+
+    expect(unlinkedMail.subject).toBe('Conta Google desconectada do Time to Work');
+    expect(unlinkedMail.text).toContain('desconectado');
+
+    expect(secondaryResetMail.subject).toBe('Security notice: password reset requested');
+    expect(secondaryResetMail.text).toContain('secondary@example.com');
+    expect(secondaryResetMail.text).not.toContain('token=');
+  });
 });

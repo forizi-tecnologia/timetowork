@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -10,7 +10,16 @@ import { NotificationProvider } from '@/contexts/NotificationContext';
 import { PreferencesProvider } from '@/contexts/PreferencesContext';
 import { AuthContext, type AuthContextValue } from '@/hooks/useAuth';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
+import { authService } from '@/services/authService';
 import type { UserDto } from '@/types/auth';
+import type { GoogleCredentialResponse, GoogleIdConfiguration } from '@/types/google';
+
+vi.mock('@/services/authService', () => ({
+  authService: {
+    getGoogleConfig: vi.fn(),
+    getGoogleNonce: vi.fn(),
+  },
+}));
 
 function installMemoryStorage(): Storage {
   const store = new Map<string, string>();
@@ -43,6 +52,10 @@ function installMemoryStorage(): Storage {
 const SAMPLE_USER: UserDto = {
   id: 'user-1',
   email: 'dev@forizi.com.br',
+  secondaryEmail: null,
+  hasPassword: true,
+  googleLinked: false,
+  googleEmail: null,
   name: 'Dev User',
   rules: 0,
   createdAt: '2026-12-01T10:00:00.000Z',
@@ -60,11 +73,15 @@ function makeEmailInUseError(): AxiosError {
   });
 }
 
-function renderRegister(registerMock = vi.fn().mockResolvedValue(SAMPLE_USER)) {
+function renderRegister(
+  registerMock = vi.fn().mockResolvedValue(SAMPLE_USER),
+  loginWithGoogleMock = vi.fn().mockResolvedValue(SAMPLE_USER),
+) {
   const authValue: AuthContextValue = {
     user: null,
     loading: false,
     login: vi.fn(),
+    loginWithGoogle: loginWithGoogleMock,
     register: registerMock,
     logout: vi.fn(),
     setAuthenticatedUser: vi.fn(),
@@ -90,17 +107,20 @@ function renderRegister(registerMock = vi.fn().mockResolvedValue(SAMPLE_USER)) {
     </I18nProvider>,
   );
 
-  return { registerMock };
+  return { registerMock, loginWithGoogleMock };
 }
 
 describe('RegisterPage', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     const storage = installMemoryStorage();
     storage.setItem(LOCALE_STORAGE_KEY, 'en-US');
+    vi.mocked(authService.getGoogleConfig).mockResolvedValue({ enabled: false, clientId: null });
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    delete window.google;
   });
 
   it('should render password checklist, terms links, and block submission without terms acceptance', async () => {
@@ -170,6 +190,57 @@ describe('RegisterPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('An account with this email already exists.')).toBeInTheDocument();
+    });
+  });
+
+  it('should render Google button with terms notice when config is enabled and navigate on Google signup', async () => {
+    let gsiCallback: ((response: GoogleCredentialResponse) => void) | null = null;
+    window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn((config: GoogleIdConfiguration) => {
+            gsiCallback = config.callback;
+          }),
+          renderButton: vi.fn((parent: HTMLElement) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = 'Continue with Google';
+            parent.appendChild(btn);
+          }),
+        },
+      },
+    };
+
+    vi.mocked(authService.getGoogleConfig).mockResolvedValue({
+      enabled: true,
+      clientId: 'google-client-id',
+    });
+    vi.mocked(authService.getGoogleNonce).mockResolvedValue({
+      nonce: 'nonce-reg-1',
+      clientId: 'google-client-id',
+    });
+
+    const loginWithGoogleMock = vi.fn().mockResolvedValue(SAMPLE_USER);
+    renderRegister(vi.fn(), loginWithGoogleMock);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('google-signin-button')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText(/By continuing with Google, you agree to the/i)).toBeInTheDocument();
+    expect(screen.getByText('or')).toBeInTheDocument();
+
+    await act(async () => {
+      gsiCallback?.({ credential: 'google-reg-jwt' });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Tracking Destination')).toBeInTheDocument();
+    });
+
+    expect(loginWithGoogleMock).toHaveBeenCalledWith({
+      credential: 'google-reg-jwt',
+      locale: 'en-US',
     });
   });
 });

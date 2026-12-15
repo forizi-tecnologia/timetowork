@@ -268,6 +268,11 @@ export interface TranslationSchema {
       loggedOut: string;
       logoutError: string;
     };
+    google: {
+      unavailable: string;
+      registerTermsNotice: string;
+      signInSuccess: string;
+    };
   };
   privacy: {
     title: string;
@@ -712,10 +717,34 @@ export interface TranslationSchema {
       nameLabel: string;
       namePlaceholder: string;
       emailLabel: string;
+      secondaryEmailLabel: string;
+      secondaryEmailHint: string;
       saveButton: string;
       savingMessage: string;
       successMessage: string;
       errorTitle: string;
+    };
+    googleSection: {
+      title: string;
+      description: string;
+      connectHint: string;
+      connectedLabel: string;
+      disconnectButton: string;
+      checkingMessage: string;
+      linkingMessage: string;
+      unlinkingMessage: string;
+      confirmLinkTitle: string;
+      confirmLinkMessage: string;
+      confirmLinkButton: string;
+      confirmUnlinkTitle: string;
+      confirmUnlinkMessage: string;
+      confirmUnlinkButton: string;
+      passwordRequiredHint: string;
+      passwordRequiredWarning: string;
+      linkSuccess: string;
+      linkErrorTitle: string;
+      unlinkSuccess: string;
+      unlinkErrorTitle: string;
     };
     passwordSection: {
       title: string;
@@ -728,6 +757,20 @@ export interface TranslationSchema {
       savingMessage: string;
       successMessage: string;
       errorTitle: string;
+    };
+    setPasswordSection: {
+      title: string;
+      description: string;
+      saveButton: string;
+      savingMessage: string;
+      successMessage: string;
+      errorTitle: string;
+    };
+    legalSection: {
+      title: string;
+      description: string;
+      termsButton: string;
+      privacyButton: string;
     };
     deleteSection: {
       title: string;
@@ -855,6 +898,25 @@ export interface TranslationSchema {
     AUTH_PASSWORD_MISMATCH: string;
     AUTH_PASSWORD_WEAK: string;
     AUTH_DELETE_CONFIRMATION_INVALID: string;
+    AUTH_GOOGLE_NOT_CONFIGURED: string;
+    AUTH_GOOGLE_DISABLED: string;
+    AUTH_GOOGLE_INVALID_CREDENTIAL: string;
+    AUTH_GOOGLE_INVALID_TOKEN: string;
+    AUTH_GOOGLE_TOKEN_INVALID: string;
+    AUTH_GOOGLE_EMAIL_NOT_VERIFIED: string;
+    AUTH_GOOGLE_NONCE_INVALID: string;
+    AUTH_GOOGLE_NONCE_EXPIRED: string;
+    AUTH_GOOGLE_ALREADY_LINKED: string;
+    AUTH_GOOGLE_SUB_IN_USE: string;
+    AUTH_GOOGLE_IN_USE: string;
+    AUTH_GOOGLE_ACCOUNT_IN_USE: string;
+    AUTH_GOOGLE_NOT_LINKED: string;
+    AUTH_GOOGLE_PASSWORD_REQUIRED: string;
+    AUTH_GOOGLE_EMAIL_IN_USE: string;
+    AUTH_GOOGLE_EMAIL_CONFLICT: string;
+    AUTH_GOOGLE_SECONDARY_EMAIL_CONFLICT: string;
+    AUTH_GOOGLE_CREDENTIAL_REQUIRED: string;
+    AUTH_GOOGLE_VERIFICATION_FAILED: string;
     RATE_LIMIT_EXCEEDED: string;
     SESSION_NOT_FOUND: string;
     SESSION_INVALID_DATE: string;

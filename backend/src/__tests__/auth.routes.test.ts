@@ -1,16 +1,25 @@
 import crypto from 'node:crypto';
-import type { PasswordResetToken, Session, User } from '@prisma/client';
+import type {
+  PasswordResetToken,
+  Session,
+  User,
+  UserExternalLogin,
+} from '@prisma/client';
 import request from 'supertest';
 import { createApp } from '../app';
 import type {
   CompletePasswordResetInput,
+  CreateExternalLoginInput,
   CreatePasswordResetTokenInput,
   CreateSessionInput,
   CreateUserWithScheduleInput,
+  ExternalLoginWithUser,
   IAuthRepository,
+  UpdateExternalLoginActivityInput,
   UpdatePasswordAndRotateSessionInput,
+  UpdateUserEmailsInput,
 } from '../modules/auth/auth.repository';
-import type { ActiveSessionRecord } from '../modules/auth/auth.types';
+import type { ActiveSessionRecord, UserWithExternalLogins } from '../modules/auth/auth.types';
 import type { IEmailSender } from '../shared/email/email.types';
 import { ValidationError } from '../shared/errors/AppError';
 import { logger } from '../shared/utils/logger';
@@ -19,23 +28,60 @@ class InMemoryAuthRepository implements IAuthRepository {
   users: User[] = [];
   sessions: Session[] = [];
   resetTokens: PasswordResetToken[] = [];
+  externalLogins: UserExternalLogin[] = [];
   defaultSchedulesCreatedFor: string[] = [];
 
-  async findUserByEmail(email: string): Promise<User | null> {
-    return this.users.find(u => u.email === email) ?? null;
+  private attachExternalLogins(user: User): UserWithExternalLogins {
+    return {
+      ...user,
+      externalLogins: this.externalLogins.filter(
+        login => login.userId === user.id && login.provider === 'google',
+      ),
+    };
   }
 
-  async findUserById(userId: string): Promise<User | null> {
-    return this.users.find(u => u.id === userId) ?? null;
+  async acquireEmailLocks(): Promise<void> {
+    return undefined;
   }
 
-  async createUserWithDefaultSchedule(input: CreateUserWithScheduleInput): Promise<User> {
+  async findUserByEmail(email: string): Promise<UserWithExternalLogins | null> {
+    const user = this.users.find(u => u.email === email);
+    return user ? this.attachExternalLogins(user) : null;
+  }
+
+  async findUserByLoginEmail(email: string): Promise<UserWithExternalLogins | null> {
+    const user = this.users.find(u => u.email === email || u.secondaryEmail === email);
+    return user ? this.attachExternalLogins(user) : null;
+  }
+
+  async findAllUsersByAnyEmail(email: string): Promise<UserWithExternalLogins[]> {
+    return this.users
+      .filter(u => u.email === email || u.secondaryEmail === email)
+      .map(u => this.attachExternalLogins(u));
+  }
+
+  async isEmailTaken(email: string, exceptUserId?: string): Promise<boolean> {
+    return this.users.some(
+      u => u.id !== exceptUserId && (u.email === email || u.secondaryEmail === email),
+    );
+  }
+
+  async findUserById(userId: string): Promise<UserWithExternalLogins | null> {
+    const user = this.users.find(u => u.id === userId);
+    return user ? this.attachExternalLogins(user) : null;
+  }
+
+  async createUserWithDefaultSchedule(
+    input: CreateUserWithScheduleInput,
+  ): Promise<UserWithExternalLogins> {
     const now = new Date();
     const user: User = {
       id: crypto.randomUUID(),
       email: input.email,
+      secondaryEmail: input.secondaryEmail ?? null,
       name: input.name,
       passwordHash: input.passwordHash,
+      hasPassword: input.hasPassword ?? true,
       rules: 0,
       lastLoginAt: now,
       createdAt: now,
@@ -44,7 +90,7 @@ class InMemoryAuthRepository implements IAuthRepository {
 
     this.users.push(user);
     this.defaultSchedulesCreatedFor.push(user.id);
-    return user;
+    return this.attachExternalLogins(user);
   }
 
   async createSession(input: CreateSessionInput): Promise<Session> {
@@ -116,7 +162,7 @@ class InMemoryAuthRepository implements IAuthRepository {
     return this.resetTokens.find(t => t.tokenHash === tokenHash) ?? null;
   }
 
-  async completePasswordReset(input: CompletePasswordResetInput): Promise<User> {
+  async completePasswordReset(input: CompletePasswordResetInput): Promise<UserWithExternalLogins> {
     const now = new Date();
     const tokenIndex = this.resetTokens.findIndex(
       t => t.id === input.tokenId && t.usedAt === null && t.expiresAt.getTime() > now.getTime(),
@@ -134,6 +180,7 @@ class InMemoryAuthRepository implements IAuthRepository {
     const updatedUser: User = {
       ...this.users[userIndex],
       passwordHash: input.passwordHash,
+      hasPassword: true,
       updatedAt: now,
     };
 
@@ -147,10 +194,10 @@ class InMemoryAuthRepository implements IAuthRepository {
       expiresAt: input.newSessionExpiresAt,
     });
 
-    return updatedUser;
+    return this.attachExternalLogins(updatedUser);
   }
 
-  async updateUserName(userId: string, name: string): Promise<User | null> {
+  async updateUserName(userId: string, name: string): Promise<UserWithExternalLogins | null> {
     const userIndex = this.users.findIndex(u => u.id === userId);
 
     if (userIndex === -1) return null;
@@ -162,7 +209,7 @@ class InMemoryAuthRepository implements IAuthRepository {
     };
 
     this.users[userIndex] = updatedUser;
-    return updatedUser;
+    return this.attachExternalLogins(updatedUser);
   }
 
   async updateLastLoginAt(userId: string, loggedInAt: Date): Promise<void> {
@@ -177,9 +224,24 @@ class InMemoryAuthRepository implements IAuthRepository {
     };
   }
 
+  async updateUserEmails(input: UpdateUserEmailsInput): Promise<UserWithExternalLogins> {
+    const userIndex = this.users.findIndex(u => u.id === input.userId);
+
+    if (userIndex === -1) throw new Error('User not found');
+
+    this.users[userIndex] = {
+      ...this.users[userIndex],
+      email: input.email,
+      secondaryEmail: input.secondaryEmail,
+      updatedAt: new Date(),
+    };
+
+    return this.attachExternalLogins(this.users[userIndex]);
+  }
+
   async updatePasswordAndRotateSession(
     input: UpdatePasswordAndRotateSessionInput,
-  ): Promise<User | null> {
+  ): Promise<UserWithExternalLogins | null> {
     const userIndex = this.users.findIndex(u => u.id === input.userId);
 
     if (userIndex === -1) return null;
@@ -187,6 +249,7 @@ class InMemoryAuthRepository implements IAuthRepository {
     const updatedUser: User = {
       ...this.users[userIndex],
       passwordHash: input.passwordHash,
+      hasPassword: true,
       updatedAt: new Date(),
     };
 
@@ -199,7 +262,68 @@ class InMemoryAuthRepository implements IAuthRepository {
       expiresAt: input.newSessionExpiresAt,
     });
 
-    return updatedUser;
+    return this.attachExternalLogins(updatedUser);
+  }
+
+  async findExternalLoginBySubject(
+    provider: string,
+    providerUserId: string,
+  ): Promise<ExternalLoginWithUser | null> {
+    const login = this.externalLogins.find(
+      item => item.provider === provider && item.providerUserId === providerUserId,
+    );
+
+    if (!login) return null;
+
+    const user = this.users.find(u => u.id === login.userId);
+
+    if (!user) return null;
+
+    return {
+      ...login,
+      user: this.attachExternalLogins(user),
+    };
+  }
+
+  async createExternalLogin(input: CreateExternalLoginInput): Promise<UserExternalLogin> {
+    const login: UserExternalLogin = {
+      id: crypto.randomUUID(),
+      userId: input.userId,
+      provider: input.provider,
+      providerUserId: input.providerUserId,
+      email: input.email,
+      emailVerified: input.emailVerified,
+      linkedAt: new Date(),
+      lastLoginAt: input.lastLoginAt ?? null,
+    };
+
+    this.externalLogins.push(login);
+    return login;
+  }
+
+  async updateExternalLoginActivity(
+    input: UpdateExternalLoginActivityInput,
+  ): Promise<UserExternalLogin> {
+    const index = this.externalLogins.findIndex(item => item.id === input.id);
+
+    if (index === -1) throw new Error('External login not found');
+
+    this.externalLogins[index] = {
+      ...this.externalLogins[index],
+      email: input.email,
+      emailVerified: input.emailVerified,
+      ...(input.lastLoginAt !== undefined ? { lastLoginAt: input.lastLoginAt } : {}),
+    };
+
+    return this.externalLogins[index];
+  }
+
+  async deleteExternalLoginByUserAndProvider(userId: string, provider: string): Promise<boolean> {
+    const before = this.externalLogins.length;
+    this.externalLogins = this.externalLogins.filter(
+      item => !(item.userId === userId && item.provider === provider),
+    );
+    return this.externalLogins.length !== before;
   }
 
   async deleteUserById(userId: string): Promise<boolean> {
@@ -229,6 +353,9 @@ function buildTestApp(options?: {
   const authRepository = options?.authRepository ?? new InMemoryAuthRepository();
   const emailSender: jest.Mocked<IEmailSender> = options?.emailSender ?? {
     sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
+    sendGoogleLinkedEmail: jest.fn().mockResolvedValue(undefined),
+    sendGoogleUnlinkedEmail: jest.fn().mockResolvedValue(undefined),
+    sendSecondaryPasswordResetNoticeEmail: jest.fn().mockResolvedValue(undefined),
   };
 
   const app = createApp({
@@ -655,6 +782,9 @@ describe('Auth routes & requireAuth protection', () => {
     const errorSpy = jest.spyOn(logger, 'error').mockImplementation(() => undefined);
     const emailSender: jest.Mocked<IEmailSender> = {
       sendPasswordResetEmail: jest.fn().mockRejectedValue(new Error('SMTP connection timeout')),
+      sendGoogleLinkedEmail: jest.fn().mockResolvedValue(undefined),
+      sendGoogleUnlinkedEmail: jest.fn().mockResolvedValue(undefined),
+      sendSecondaryPasswordResetNoticeEmail: jest.fn().mockResolvedValue(undefined),
     };
     const { app, authRepository } = buildTestApp({ emailSender });
 

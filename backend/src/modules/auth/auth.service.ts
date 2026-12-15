@@ -1,6 +1,9 @@
-import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { env } from '../../shared/config/env';
+import {
+  type ITransactionManager,
+  PrismaTransactionManager,
+} from '../../shared/database/transaction';
 import type { IEmailSender } from '../../shared/email/email.types';
 import {
   ConflictError,
@@ -8,8 +11,21 @@ import {
   ValidationError,
 } from '../../shared/errors/AppError';
 import { logger } from '../../shared/utils/logger';
+import {
+  BCRYPT_COST,
+  generateOpaqueToken,
+  getSessionExpiryDate,
+  hashOpaqueToken,
+  isUniqueConstraintError,
+  preHashPassword,
+} from './auth.crypto';
 import type { IAuthRepository } from './auth.repository';
-import { toUserDto, type AuthResult, type UserDto } from './auth.types';
+import {
+  toUserDto,
+  type AuthResult,
+  type UserDto,
+  type UserWithExternalLogins,
+} from './auth.types';
 import {
   validateDeleteAccountInput,
   validateForgotPasswordInput,
@@ -21,56 +37,58 @@ import {
   validateUpdateProfileInput,
 } from './auth.validation';
 
-const BCRYPT_COST = 12;
+export { hashOpaqueToken };
+
 const RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 const DUMMY_PASSWORD_HASH = '$2b$12$zcTqEdCFokcgs.9iYRleSuYUNdq0g1IAJNS1tGCRU5nc.3PxBLEua';
-
-export function hashOpaqueToken(rawToken: string): string {
-  return crypto.createHash('sha256').update(rawToken).digest('hex');
-}
-
-function preHashPassword(password: string): string {
-  return crypto.createHash('sha256').update(password, 'utf8').digest('base64');
-}
-
-function generateOpaqueToken(): string {
-  return crypto.randomBytes(32).toString('hex');
-}
-
-function getSessionExpiryDate(): Date {
-  const ttlMs = env.sessionTtlDays * 24 * 60 * 60 * 1000;
-  return new Date(Date.now() + ttlMs);
-}
-
-function isUniqueConstraintError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-
-  const code = 'code' in error ? error.code : undefined;
-  return code === 'P2002';
-}
 
 export class AuthService {
   constructor(
     private readonly authRepository: IAuthRepository,
     private readonly emailSender: IEmailSender,
+    private readonly transactionManager: ITransactionManager = new PrismaTransactionManager(),
   ) {}
 
   async register(payload: unknown): Promise<AuthResult> {
     const input = validateRegisterInput(payload);
-    const existing = await this.authRepository.findUserByEmail(input.email);
-
-    if (existing)
-      throw new ConflictError('An account with this email already exists.', 'AUTH_EMAIL_IN_USE');
-
     const passwordHash = await bcrypt.hash(preHashPassword(input.password), BCRYPT_COST);
+    const rawSessionToken = generateOpaqueToken();
+    const expiresAt = getSessionExpiryDate();
 
-    let user;
+    let user: UserWithExternalLogins;
 
     try {
-      user = await this.authRepository.createUserWithDefaultSchedule({
-        name: input.name,
-        email: input.email,
-        passwordHash,
+      user = await this.transactionManager.run(async tx => {
+        await this.authRepository.acquireEmailLocks([input.email], tx);
+
+        const emailTaken = await this.authRepository.isEmailTaken(input.email, undefined, tx);
+
+        if (emailTaken)
+          throw new ConflictError(
+            'An account with this email already exists.',
+            'AUTH_EMAIL_IN_USE',
+          );
+
+        const createdUser = await this.authRepository.createUserWithDefaultSchedule(
+          {
+            name: input.name,
+            email: input.email,
+            passwordHash,
+            hasPassword: true,
+          },
+          tx,
+        );
+
+        await this.authRepository.createSession(
+          {
+            userId: createdUser.id,
+            tokenHash: hashOpaqueToken(rawSessionToken),
+            expiresAt,
+          },
+          tx,
+        );
+
+        return createdUser;
       });
     } catch (error) {
       if (isUniqueConstraintError(error))
@@ -79,17 +97,8 @@ export class AuthService {
       throw error;
     }
 
-    const rawSessionToken = generateOpaqueToken();
-    const expiresAt = getSessionExpiryDate();
-
-    await this.authRepository.createSession({
-      userId: user.id,
-      tokenHash: hashOpaqueToken(rawSessionToken),
-      expiresAt,
-    });
-
     return {
-      user: toUserDto(user),
+      user: toUserDto(user, null),
       rawSessionToken,
       expiresAt,
     };
@@ -97,10 +106,10 @@ export class AuthService {
 
   async login(payload: unknown): Promise<AuthResult> {
     const input = validateLoginInput(payload);
-    const user = await this.authRepository.findUserByEmail(input.email);
+    const user = await this.authRepository.findUserByLoginEmail(input.email);
     const passwordDigest = preHashPassword(input.password);
 
-    if (!user) {
+    if (!user || !user.hasPassword) {
       await bcrypt.compare(passwordDigest, DUMMY_PASSWORD_HASH);
       throw new UnauthorizedError('Invalid email or password.', 'AUTH_INVALID_CREDENTIALS');
     }
@@ -147,7 +156,7 @@ export class AuthService {
 
   async forgotPassword(payload: unknown): Promise<void> {
     const input = validateForgotPasswordInput(payload);
-    const user = await this.authRepository.findUserByEmail(input.email);
+    const user = await this.authRepository.findUserByLoginEmail(input.email);
 
     if (!user) return;
 
@@ -166,7 +175,7 @@ export class AuthService {
 
     void this.emailSender
       .sendPasswordResetEmail({
-        to: user.email,
+        to: input.email,
         name: user.name,
         resetUrl,
         locale: input.locale,
@@ -184,6 +193,21 @@ export class AuthService {
           });
         }
       });
+
+    if (user.secondaryEmail && input.email === user.secondaryEmail && user.email !== input.email) {
+      void this.emailSender
+        .sendSecondaryPasswordResetNoticeEmail({
+          to: user.email,
+          name: user.name,
+          secondaryEmail: user.secondaryEmail,
+          locale: input.locale,
+        })
+        .catch((error: unknown) => {
+          logger.error('Failed to deliver secondary password reset notice email.', {
+            error: error instanceof Error ? error.message : 'Unknown email delivery error',
+          });
+        });
+    }
   }
 
   async validateResetToken(rawToken: unknown): Promise<{ valid: true }> {

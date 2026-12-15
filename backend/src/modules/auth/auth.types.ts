@@ -1,9 +1,19 @@
-import type { User } from '@prisma/client';
+import type { User, UserExternalLogin } from '@prisma/client';
 import type { SupportedLocale } from '../../shared/email/email.types';
+
+export const GOOGLE_PROVIDER = 'google';
+
+export type UserWithExternalLogins = User & {
+  externalLogins?: UserExternalLogin[];
+};
 
 export interface UserDto {
   id: string;
   email: string;
+  secondaryEmail: string | null;
+  hasPassword: boolean;
+  googleLinked: boolean;
+  googleEmail: string | null;
   name: string;
   rules: number;
   lastLoginAt: string | null;
@@ -14,6 +24,22 @@ export interface AuthResult {
   user: UserDto;
   rawSessionToken: string;
   expiresAt: Date;
+}
+
+export interface GoogleConfigDto {
+  enabled: boolean;
+  clientId: string | null;
+}
+
+export interface GoogleNonceDto {
+  nonce: string;
+  clientId: string;
+}
+
+export interface GoogleLinkPreviewDto {
+  googleEmail: string;
+  emailWillChange: boolean;
+  currentEmail: string;
 }
 
 export interface RegisterRequest {
@@ -60,10 +86,26 @@ export interface ActiveSessionRecord {
   user: User;
 }
 
-export function toUserDto(user: User): UserDto {
+export function resolveGoogleExternalLogin(
+  user: UserWithExternalLogins,
+): UserExternalLogin | null {
+  return user.externalLogins?.find(login => login.provider === GOOGLE_PROVIDER) ?? null;
+}
+
+export function toUserDto(
+  user: UserWithExternalLogins,
+  googleLogin?: UserExternalLogin | null,
+): UserDto {
+  const resolvedGoogleLogin =
+    googleLogin !== undefined ? googleLogin : resolveGoogleExternalLogin(user);
+
   return {
     id: user.id,
     email: user.email,
+    secondaryEmail: user.secondaryEmail ?? null,
+    hasPassword: user.hasPassword,
+    googleLinked: Boolean(resolvedGoogleLogin),
+    googleEmail: resolvedGoogleLogin ? resolvedGoogleLogin.email : null,
     name: user.name,
     rules: user.rules,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,

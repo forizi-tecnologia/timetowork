@@ -8,6 +8,7 @@ import type { IErrorLogRepository } from './modules/admin/errorLog.repository';
 import type { IAuditLogRepository } from './modules/audit/audit.repository';
 import { AuthRepository, type IAuthRepository } from './modules/auth/auth.repository';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import type { IGoogleIdTokenValidator } from './modules/auth/googleIdTokenValidator';
 import { createHealthRouter } from './modules/health/health.routes';
 import type { IHealthRepository } from './modules/health/health.repository';
 import { createReportsRouter } from './modules/reports/reports.routes';
@@ -42,6 +43,7 @@ import {
 export interface AppDependencies {
   healthRepository?: IHealthRepository;
   authRepository?: IAuthRepository;
+  googleIdTokenValidator?: IGoogleIdTokenValidator;
   adminRepository?: IAdminRepository;
   errorLogRepository?: IErrorLogRepository;
   auditLogRepository?: IAuditLogRepository;
@@ -73,15 +75,16 @@ export function createApp(deps: AppDependencies = {}): Express {
   const authRepository = deps.authRepository ?? new AuthRepository();
   const requireAuth = createRequireAuthMiddleware(authRepository, deps.resolveTestUserId);
   const requireAdmin = createRequireAdminMiddleware(authRepository, deps.resolveTestUserRules);
-  const hasMockedWorkRepositories = Boolean(
-    deps.sessionRepository ||
+  const hasMockedRepositories = Boolean(
+    deps.authRepository ||
+      deps.sessionRepository ||
       deps.snackBreakRepository ||
       deps.timeOffRepository ||
       deps.auditLogRepository,
   );
   const transactionManager =
     deps.transactionManager ??
-    (hasMockedWorkRepositories ? new PassthroughTransactionManager() : new PrismaTransactionManager());
+    (hasMockedRepositories ? new PassthroughTransactionManager() : new PrismaTransactionManager());
 
   const apiRateLimiter = createAuthRateLimiter({
     windowMs: 60_000,
@@ -95,6 +98,9 @@ export function createApp(deps: AppDependencies = {}): Express {
     createAuthRouter({
       authRepository,
       emailSender: deps.emailSender,
+      googleIdTokenValidator: deps.googleIdTokenValidator,
+      auditLogRepository: deps.auditLogRepository,
+      transactionManager,
       requireAuth,
       rateLimitOptions: deps.rateLimitOptions,
     }),

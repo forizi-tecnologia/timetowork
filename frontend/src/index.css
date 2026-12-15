@@ -18,3 +18,9 @@
     color-scheme: dark;
   }
 }
+
+.google-gsi-container,
+.google-gsi-container iframe {
+  color-scheme: light;
+  background-color: transparent;
+}
