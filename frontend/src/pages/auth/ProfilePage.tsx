@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   getConfirmPasswordErrorMessage,
@@ -14,16 +14,19 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  ConfirmDialog,
   Input,
   Modal,
   PasswordInput,
 } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
+import { useGoogleIdentity } from '@/hooks/useGoogleIdentity';
 import { useI18n } from '@/hooks/useI18n';
 import { useLoading } from '@/hooks/useLoading';
 import { useNotification } from '@/hooks/useNotification';
 import { interpolate } from '@/locales';
 import { authService } from '@/services/authService';
+import type { GoogleLinkPreviewResponse } from '@/types/auth';
 import { NAME_MAX_LENGTH, PASSWORD_MAX_LENGTH } from '@/utils/authValidation';
 
 interface PasswordFieldErrors {
@@ -31,17 +34,28 @@ interface PasswordFieldErrors {
   confirmPassword?: string;
 }
 
+interface PendingGoogleLink {
+  credential: string;
+  preview: GoogleLinkPreviewResponse;
+}
+
 export function ProfilePage() {
   const { user, setAuthenticatedUser } = useAuth();
-  const { t, translateApiError } = useI18n();
+  const { locale, t, translateApiError } = useI18n();
   const { showLoading, hideLoading } = useLoading();
   const notification = useNotification();
   const navigate = useNavigate();
   const deleteFormId = useId();
+  const googleContainerRef = useRef<HTMLDivElement | null>(null);
 
   const [name, setName] = useState(user?.name ?? '');
   const [nameError, setNameError] = useState<string | undefined>();
   const [savingName, setSavingName] = useState(false);
+
+  const [pendingGoogleLink, setPendingGoogleLink] = useState<PendingGoogleLink | null>(null);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [unlinkModalOpen, setUnlinkModalOpen] = useState(false);
+  const [unlinkingGoogle, setUnlinkingGoogle] = useState(false);
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -56,6 +70,72 @@ export function ProfilePage() {
   useEffect(() => {
     if (user?.name !== undefined) setName(user.name);
   }, [user?.name]);
+
+  const googleLinked = Boolean(user?.googleLinked);
+  const passwordRequired = user ? !user.hasPassword : false;
+  const passwordCopy = passwordRequired ? t.profile.setPasswordSection : t.profile.passwordSection;
+
+  const handleGoogleLinkCredential = useCallback(
+    async (credential: string) => {
+      if (linkingGoogle) return;
+
+      setLinkingGoogle(true);
+      showLoading(t.profile.googleSection.checkingMessage);
+
+      try {
+        const preview = await authService.previewGoogleLink(credential);
+
+        if (preview.emailWillChange) {
+          setPendingGoogleLink({ credential, preview });
+          return;
+        }
+
+        const updated = await authService.linkGoogle({ credential, locale });
+        setAuthenticatedUser(updated);
+        notification.success(t.profile.googleSection.linkSuccess);
+      } finally {
+        hideLoading();
+        setLinkingGoogle(false);
+      }
+    },
+    [
+      linkingGoogle,
+      showLoading,
+      t.profile.googleSection.checkingMessage,
+      t.profile.googleSection.linkSuccess,
+      locale,
+      setAuthenticatedUser,
+      notification,
+      hideLoading,
+    ],
+  );
+
+  const handleGoogleLinkError = useCallback(
+    (error: unknown) => {
+      notification.error(
+        t.profile.googleSection.linkErrorTitle,
+        translateApiError(error, t.errors.INTERNAL_SERVER_ERROR),
+      );
+    },
+    [
+      notification,
+      t.profile.googleSection.linkErrorTitle,
+      t.errors.INTERNAL_SERVER_ERROR,
+      translateApiError,
+    ],
+  );
+
+  const {
+    available: googleAvailable,
+    unavailable: googleUnavailable,
+    refreshNonce,
+  } = useGoogleIdentity({
+    containerRef: googleContainerRef,
+    onCredential: handleGoogleLinkCredential,
+    onError: handleGoogleLinkError,
+    reportErrorImmediately: true,
+    enabled: !googleLinked,
+  });
 
   const confirmWord = t.profile.deleteSection.confirmWord;
   const confirmPrompt = interpolate(t.profile.deleteSection.confirmPrompt, { word: confirmWord });
@@ -91,6 +171,74 @@ export function ProfilePage() {
     }
   }
 
+  async function handleConfirmGoogleLink(): Promise<void> {
+    if (!pendingGoogleLink || linkingGoogle) return;
+
+    setLinkingGoogle(true);
+    showLoading(t.profile.googleSection.linkingMessage);
+
+    try {
+      const updated = await authService.linkGoogle({
+        credential: pendingGoogleLink.credential,
+        locale,
+      });
+      setAuthenticatedUser(updated);
+      setPendingGoogleLink(null);
+      notification.success(t.profile.googleSection.linkSuccess);
+    } catch (error) {
+      setPendingGoogleLink(null);
+      void refreshNonce().catch(() => undefined);
+      notification.error(
+        t.profile.googleSection.linkErrorTitle,
+        translateApiError(error, t.errors.INTERNAL_SERVER_ERROR),
+      );
+    } finally {
+      hideLoading();
+      setLinkingGoogle(false);
+    }
+  }
+
+  function handleCancelGoogleLink(): void {
+    if (linkingGoogle) return;
+
+    setPendingGoogleLink(null);
+    void refreshNonce().catch(() => undefined);
+  }
+
+  function handleOpenUnlinkModal(): void {
+    if (!user?.hasPassword) {
+      notification.warning(
+        t.profile.googleSection.unlinkErrorTitle,
+        t.profile.googleSection.passwordRequiredWarning,
+      );
+      return;
+    }
+
+    setUnlinkModalOpen(true);
+  }
+
+  async function handleConfirmUnlinkGoogle(): Promise<void> {
+    if (unlinkingGoogle) return;
+
+    setUnlinkingGoogle(true);
+    showLoading(t.profile.googleSection.unlinkingMessage);
+
+    try {
+      const updated = await authService.unlinkGoogle({ locale });
+      setAuthenticatedUser(updated);
+      setUnlinkModalOpen(false);
+      notification.success(t.profile.googleSection.unlinkSuccess);
+    } catch (error) {
+      notification.error(
+        t.profile.googleSection.unlinkErrorTitle,
+        translateApiError(error, t.errors.INTERNAL_SERVER_ERROR),
+      );
+    } finally {
+      hideLoading();
+      setUnlinkingGoogle(false);
+    }
+  }
+
   async function handleChangePassword(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
 
@@ -114,10 +262,10 @@ export function ProfilePage() {
       setAuthenticatedUser(updated);
       setPassword('');
       setConfirmPassword('');
-      notification.success(t.profile.passwordSection.successMessage);
+      notification.success(passwordCopy.successMessage);
     } catch (error) {
       notification.error(
-        t.profile.passwordSection.errorTitle,
+        passwordCopy.errorTitle,
         translateApiError(error, t.errors.INTERNAL_SERVER_ERROR),
       );
     } finally {
@@ -172,6 +320,13 @@ export function ProfilePage() {
     }
   }
 
+  const linkConfirmMessage = pendingGoogleLink
+    ? interpolate(t.profile.googleSection.confirmLinkMessage, {
+        googleEmail: pendingGoogleLink.preview.googleEmail,
+        currentEmail: pendingGoogleLink.preview.currentEmail,
+      })
+    : '';
+
   return (
     <div className="space-y-6">
       <div>
@@ -195,6 +350,16 @@ export function ProfilePage() {
               value={user?.email ?? ''}
               disabled
             />
+            {user?.secondaryEmail && (
+              <Input
+                name="secondaryEmail"
+                type="email"
+                label={t.profile.nameSection.secondaryEmailLabel}
+                value={user.secondaryEmail}
+                helperText={t.profile.nameSection.secondaryEmailHint}
+                disabled
+              />
+            )}
             <Input
               name="name"
               label={t.profile.nameSection.nameLabel}
@@ -220,11 +385,81 @@ export function ProfilePage() {
         </Card>
       </form>
 
+      {(googleLinked || googleAvailable) && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.profile.googleSection.title}</CardTitle>
+            <CardDescription>{t.profile.googleSection.description}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {googleLinked ? (
+              <>
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 dark:border-slate-700 dark:bg-obsidian-800/60">
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    {t.profile.googleSection.connectedLabel}
+                  </p>
+                  <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    {user?.googleEmail ?? user?.email}
+                  </p>
+                </div>
+
+                {passwordRequired && (
+                  <p
+                    role="note"
+                    className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200"
+                  >
+                    {t.profile.googleSection.passwordRequiredHint}
+                  </p>
+                )}
+
+                <div>
+                  <Button
+                    type="button"
+                    variant="danger"
+                    onClick={handleOpenUnlinkModal}
+                    loading={unlinkingGoogle}
+                    disabled={unlinkingGoogle}
+                  >
+                    {t.profile.googleSection.disconnectButton}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                  {t.profile.googleSection.connectHint}
+                </p>
+
+                {googleUnavailable ? (
+                  <p
+                    role="status"
+                    className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:border-slate-700 dark:bg-obsidian-800/70 dark:text-slate-300"
+                  >
+                    {t.auth.google.unavailable}
+                  </p>
+                ) : (
+                  <div
+                    aria-busy={linkingGoogle}
+                    className={linkingGoogle ? 'pointer-events-none opacity-60' : undefined}
+                  >
+                    <div
+                      ref={googleContainerRef}
+                      data-testid="profile-google-link-button"
+                      className="google-gsi-container flex min-h-[44px] items-center justify-start [color-scheme:light]"
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <form onSubmit={handleChangePassword} noValidate>
         <Card>
           <CardHeader>
-            <CardTitle>{t.profile.passwordSection.title}</CardTitle>
-            <CardDescription>{t.profile.passwordSection.description}</CardDescription>
+            <CardTitle>{passwordCopy.title}</CardTitle>
+            <CardDescription>{passwordCopy.description}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2.5">
@@ -274,7 +509,7 @@ export function ProfilePage() {
               loading={savingPassword}
               disabled={savingPassword}
             >
-              {t.profile.passwordSection.saveButton}
+              {passwordCopy.saveButton}
             </Button>
           </CardFooter>
         </Card>
@@ -293,6 +528,30 @@ export function ProfilePage() {
           </Button>
         </CardContent>
       </Card>
+
+      <ConfirmDialog
+        open={Boolean(pendingGoogleLink)}
+        title={t.profile.googleSection.confirmLinkTitle}
+        message={linkConfirmMessage}
+        confirmLabel={t.profile.googleSection.confirmLinkButton}
+        confirmVariant="primary"
+        loading={linkingGoogle}
+        onConfirm={handleConfirmGoogleLink}
+        onCancel={handleCancelGoogleLink}
+      />
+
+      <ConfirmDialog
+        open={unlinkModalOpen}
+        title={t.profile.googleSection.confirmUnlinkTitle}
+        message={t.profile.googleSection.confirmUnlinkMessage}
+        confirmLabel={t.profile.googleSection.confirmUnlinkButton}
+        confirmVariant="danger"
+        loading={unlinkingGoogle}
+        onConfirm={handleConfirmUnlinkGoogle}
+        onCancel={() => {
+          if (!unlinkingGoogle) setUnlinkModalOpen(false);
+        }}
+      />
 
       <Modal
         open={deleteModalOpen}

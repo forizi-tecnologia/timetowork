@@ -3,9 +3,14 @@ import type {
   ChangePasswordPayload,
   DeleteAccountPayload,
   ForgotPasswordPayload,
+  GoogleConfigResponse,
+  GoogleLinkPreviewResponse,
+  GoogleLoginPayload,
+  GoogleNonceResponse,
   LoginPayload,
   RegisterPayload,
   ResetPasswordPayload,
+  UnlinkGooglePayload,
   UpdateProfilePayload,
   UserDto,
   ValidateResetTokenResponse,
@@ -61,5 +66,38 @@ export const authService = {
 
   async deleteAccount(payload: DeleteAccountPayload): Promise<void> {
     await apiClient.delete('/auth/account', { data: payload });
+  },
+
+  async getGoogleConfig(): Promise<GoogleConfigResponse> {
+    const response = await apiClient.get<GoogleConfigResponse>('/auth/google/config');
+    return response.data;
+  },
+
+  async getGoogleNonce(): Promise<GoogleNonceResponse> {
+    const response = await apiClient.post<GoogleNonceResponse>('/auth/google/nonce');
+    return response.data;
+  },
+
+  async loginWithGoogle(payload: GoogleLoginPayload): Promise<UserDto> {
+    const response = await apiClient.post<AuthResponse>('/auth/google', payload);
+    return response.data.user;
+  },
+
+  async previewGoogleLink(credential: string): Promise<GoogleLinkPreviewResponse> {
+    const response = await apiClient.post<GoogleLinkPreviewResponse>(
+      '/auth/google/link/preview',
+      { credential },
+    );
+    return response.data;
+  },
+
+  async linkGoogle(payload: GoogleLoginPayload): Promise<UserDto> {
+    const response = await apiClient.post<AuthResponse>('/auth/google/link', payload);
+    return response.data.user;
+  },
+
+  async unlinkGoogle(payload?: UnlinkGooglePayload): Promise<UserDto> {
+    const response = await apiClient.post<AuthResponse>('/auth/google/unlink', payload ?? {});
+    return response.data.user;
   },
 };

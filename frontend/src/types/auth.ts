@@ -3,10 +3,39 @@ export type SupportedLocale = 'pt-BR' | 'en-US';
 export interface UserDto {
   id: string;
   email: string;
+  secondaryEmail: string | null;
+  hasPassword: boolean;
+  googleLinked: boolean;
+  googleEmail: string | null;
   name: string;
   rules: number;
   createdAt: string;
   lastLoginAt: string | null;
+}
+
+export interface GoogleConfigResponse {
+  enabled: boolean;
+  clientId: string | null;
+}
+
+export interface GoogleNonceResponse {
+  nonce: string;
+  clientId: string;
+}
+
+export interface GoogleLoginPayload {
+  credential: string;
+  locale?: SupportedLocale;
+}
+
+export interface GoogleLinkPreviewResponse {
+  googleEmail: string;
+  emailWillChange: boolean;
+  currentEmail: string;
+}
+
+export interface UnlinkGooglePayload {
+  locale?: SupportedLocale;
 }
 
 export interface RegisterPayload {

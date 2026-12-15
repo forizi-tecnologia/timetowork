@@ -8,6 +8,7 @@ export const EMAIL_MAX_LENGTH = 254;
 export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_LENGTH = 128;
 export const RESET_TOKEN_MAX_LENGTH = 128;
+export const GOOGLE_CREDENTIAL_MAX_LENGTH = 8192;
 
 const LETTER_PATTERN = /[A-Za-z]/;
 const DIGIT_PATTERN = /[0-9]/;
@@ -22,6 +23,7 @@ const FIELD_ERROR_CODE_MAP: Record<string, string> = {
   token: 'AUTH_RESET_TOKEN_INVALID',
   locale: 'AUTH_LOCALE_INVALID',
   confirmation: 'AUTH_DELETE_CONFIRMATION_INVALID',
+  credential: 'AUTH_GOOGLE_CREDENTIAL_REQUIRED',
 };
 
 const nameSchema = z
@@ -60,6 +62,12 @@ const loginPasswordSchema = z
   .max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters.`);
 
 const localeSchema = z.enum(['pt-BR', 'en-US']).optional().default('en-US');
+
+const googleCredentialSchema = z
+  .string({ error: 'Google credential is required.' })
+  .trim()
+  .min(1, 'Google credential is required.')
+  .max(GOOGLE_CREDENTIAL_MAX_LENGTH, 'Google credential is invalid.');
 
 const registerSchema = z
   .object({
@@ -134,6 +142,19 @@ const deleteAccountSchema = z.object({
     ),
 });
 
+const googleLoginSchema = z.object({
+  credential: googleCredentialSchema,
+  locale: localeSchema,
+});
+
+const googleLinkPreviewSchema = z.object({
+  credential: googleCredentialSchema,
+});
+
+const googleUnlinkSchema = z.object({
+  locale: localeSchema,
+});
+
 function parseOrThrow<T>(
   schema: z.ZodType<T>,
   payload: unknown,
@@ -145,6 +166,13 @@ function parseOrThrow<T>(
 
   const firstIssue = result.error.issues[0];
   const fieldKey = String(firstIssue?.path[0] ?? '');
+
+  if (fieldKey === 'credential' && firstIssue?.code === 'too_big')
+    throw new ValidationError(
+      firstIssue.message || 'Google credential is invalid.',
+      'AUTH_GOOGLE_INVALID_CREDENTIAL',
+    );
+
   const code = overrides[fieldKey] ?? FIELD_ERROR_CODE_MAP[fieldKey] ?? 'VALIDATION_ERROR';
 
   throw new ValidationError(firstIssue?.message ?? 'Invalid input.', code);
@@ -169,6 +197,11 @@ export interface ValidatedForgotPasswordInput {
 export interface ValidatedResetPasswordInput {
   token: string;
   password: string;
+}
+
+export interface ValidatedGoogleCredentialInput {
+  credential: string;
+  locale: SupportedLocale;
 }
 
 export function validateRegisterInput(payload: unknown): ValidatedRegisterInput {
@@ -212,4 +245,20 @@ export function validateUpdatePasswordInput(payload: unknown): { password: strin
 
 export function validateDeleteAccountInput(payload: unknown): { confirmation: string } {
   return parseOrThrow(deleteAccountSchema, payload);
+}
+
+export function validateGoogleLoginInput(payload: unknown): ValidatedGoogleCredentialInput {
+  return parseOrThrow(googleLoginSchema, payload);
+}
+
+export function validateGoogleLinkPreviewInput(payload: unknown): { credential: string } {
+  return parseOrThrow(googleLinkPreviewSchema, payload);
+}
+
+export function validateGoogleLinkInput(payload: unknown): ValidatedGoogleCredentialInput {
+  return parseOrThrow(googleLoginSchema, payload);
+}
+
+export function validateGoogleUnlinkInput(payload: unknown): { locale: SupportedLocale } {
+  return parseOrThrow(googleUnlinkSchema, payload ?? {});
 }

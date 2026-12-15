@@ -7,7 +7,8 @@ import { env } from '../config/env';
 import { AppError } from '../errors/AppError';
 import { logger } from '../utils/logger';
 
-const SENSITIVE_KEY_PATTERN = /password|confirmPassword|token|secret|authorization|cookie|hash/i;
+const SENSITIVE_KEY_PATTERN =
+  /password|confirmPassword|token|secret|authorization|cookie|hash|credential|nonce/i;
 const REDACTED_VALUE = '[REDACTED]';
 const MAX_CONTEXT_STRING_LENGTH = 500;
 const MAX_CONTEXT_DEPTH = 5;

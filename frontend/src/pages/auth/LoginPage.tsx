@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLayout } from '@/components/auth/AuthLayout';
 import { getEmailErrorMessage } from '@/components/auth/authFormErrors';
+import { GoogleSignInSection } from '@/components/auth/GoogleSignInSection';
 import { Button, EmailInput, PasswordInput } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
@@ -30,14 +31,54 @@ export function LoginPage() {
   const [errors, setErrors] = useState<LoginFieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
 
-  const { login } = useAuth();
-  const { t, translateApiError } = useI18n();
+  const { login, loginWithGoogle } = useAuth();
+  const { locale, t, translateApiError } = useI18n();
   const { showLoading, hideLoading } = useLoading();
   const notification = useNotification();
   const navigate = useNavigate();
   const location = useLocation();
 
   const redirectTarget = getSafeRedirectTarget(location.state);
+
+  const handleGoogleCredential = useCallback(
+    async (credential: string) => {
+      if (submitting) return;
+
+      setSubmitting(true);
+      showLoading(t.auth.login.submittingMessage);
+
+      try {
+        await loginWithGoogle({ credential, locale });
+        notification.success(t.auth.login.successMessage);
+        navigate(redirectTarget, { replace: true });
+      } finally {
+        hideLoading();
+        setSubmitting(false);
+      }
+    },
+    [
+      submitting,
+      showLoading,
+      t.auth.login.submittingMessage,
+      t.auth.login.successMessage,
+      loginWithGoogle,
+      locale,
+      notification,
+      navigate,
+      redirectTarget,
+      hideLoading,
+    ],
+  );
+
+  const handleGoogleError = useCallback(
+    (error: unknown) => {
+      notification.error(
+        t.auth.login.errorTitle,
+        translateApiError(error, t.errors.INTERNAL_SERVER_ERROR),
+      );
+    },
+    [notification, t.auth.login.errorTitle, t.errors.INTERNAL_SERVER_ERROR, translateApiError],
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -89,6 +130,12 @@ export function LoginPage() {
         </p>
       }
     >
+      <GoogleSignInSection
+        onCredential={handleGoogleCredential}
+        onError={handleGoogleError}
+        disabled={submitting}
+      />
+
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <EmailInput
           name="email"

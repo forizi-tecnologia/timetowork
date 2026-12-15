@@ -1,10 +1,11 @@
 import { createContext, useContext } from 'react';
-import type { LoginPayload, RegisterPayload, UserDto } from '@/types/auth';
+import type { GoogleLoginPayload, LoginPayload, RegisterPayload, UserDto } from '@/types/auth';
 
 export interface AuthContextValue {
   user: UserDto | null;
   loading: boolean;
   login: (payload: LoginPayload) => Promise<UserDto>;
+  loginWithGoogle: (payload: GoogleLoginPayload) => Promise<UserDto>;
   register: (payload: RegisterPayload) => Promise<UserDto>;
   logout: () => Promise<void>;
   setAuthenticatedUser: (user: UserDto | null) => void;
