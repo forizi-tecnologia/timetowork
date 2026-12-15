@@ -1,7 +1,7 @@
 ---
 name: backend-dev
 description: Senior Backend Engineer (Node.js 26 + Express + TypeScript + Prisma + PostgreSQL 17 + Jest) — Implements TimeToWork routes, controllers, services, repositories, and business rule validations strictly following code-style-backend.
-mainAgent: true
+mainAgent: false
 subagent: true
 model: inherit
 inheritMcp: true

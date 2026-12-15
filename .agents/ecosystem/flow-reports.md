@@ -17,6 +17,8 @@ For a given `WorkSession` and `WorkSchedule`:
 5. **Expected vs Actual Difference (`varianceMinutes`)**:
    - `totalWorkedMinutes - expectedDailyMinutes`
    - Positive (`+N min`) indicates overtime; negative (`-N min`) indicates remaining/deficit time.
+6. **Minute-Truncated Precision (`toEpochMinutes` / `diffEpochMinutes`)**:
+   - Backend duration calculations (`ReportsService` and `WorkSessionService.getMonthlyBalance`) truncate each timestamp to whole epoch minutes (`Math.floor(timestampMs / 60_000)`) before subtracting, keeping daily/monthly metrics aligned with displayed `HH:MM` timestamps and frontend `calculateDailySummary`.
 
 ## Period / Summary Reports & Monthly Balance
 

@@ -11,6 +11,7 @@ import {
   SESSION_NOTES_MAX_LENGTH,
   WORK_EVENT_ORDER,
   calculateDayAdjustedBalanceMinutes,
+  calculateWorkedMinutes,
   formatWorkDate,
   parseMonthRange,
   parseOptionalTimestamp,
@@ -148,20 +149,10 @@ export class WorkSessionService {
     let netMinutes = 0;
 
     for (const session of completedSessions) {
-      if (!session.startTime || !session.endTime) continue;
+      const workedMinutes = calculateWorkedMinutes(session, session.timeOffs);
 
-      const grossMs = Math.max(0, session.endTime.getTime() - session.startTime.getTime());
-      const lunchMs =
-        session.lunchTime && session.returnTime
-          ? Math.max(0, session.returnTime.getTime() - session.lunchTime.getTime())
-          : 0;
+      if (workedMinutes === null) continue;
 
-      let timeOffMs = 0;
-
-      for (const entry of session.timeOffs)
-        timeOffMs += Math.max(0, entry.endTime.getTime() - entry.startTime.getTime());
-
-      const workedMinutes = Math.max(0, Math.round((grossMs - lunchMs - timeOffMs) / 60_000));
       const isoWeekday = getIsoWeekday(session.workDate);
       const expectedForDay = workingDays.includes(isoWeekday) ? expectedDailyMinutes : 0;
 

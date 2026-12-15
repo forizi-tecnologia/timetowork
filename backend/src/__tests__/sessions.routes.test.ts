@@ -587,6 +587,60 @@ describe('Sessions, Time Off, and Schedule routes', () => {
       owedMinutes: 0,
     });
   });
+
+  it('should truncate sub-minute seconds when computing monthly balance', async () => {
+    const mondayWithSeconds: WorkSessionWithTimeOffs = {
+      id: SESSION_ID,
+      userId: USER_ID,
+      workDate: new Date('2026-12-14T00:00:00.000Z'),
+      startTime: new Date('2026-12-14T10:30:10.000Z'),
+      lunchTime: new Date('2026-12-14T15:25:05.000Z'),
+      returnTime: new Date('2026-12-14T16:25:02.000Z'),
+      endTime: new Date('2026-12-14T22:08:50.000Z'),
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [
+        {
+          id: ENTRY_ID,
+          workSessionId: SESSION_ID,
+          userId: USER_ID,
+          snackBreakEntryId: null,
+          startTime: new Date('2026-12-14T12:00:00.000Z'),
+          endTime: new Date('2026-12-14T12:38:00.000Z'),
+          reason: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    };
+
+    const sessionRepo: jest.Mocked<IWorkSessionRepository> = {
+      ...buildEmptySessionRepo(),
+      findCompletedInRange: jest.fn().mockResolvedValue([mondayWithSeconds]),
+    };
+
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: sessionRepo,
+    });
+
+    const res = await request(app).get('/api/sessions/balance?month=2026-12');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      month: '2026-12',
+      completedDays: 1,
+      totalWorkedMinutes: 600,
+      totalExpectedMinutes: 480,
+      netMinutes: 120,
+      extraMinutes: 120,
+      owedMinutes: 0,
+    });
+  });
 });
 
 function buildStatefulSessionRepo(

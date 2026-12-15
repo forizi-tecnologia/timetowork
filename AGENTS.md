@@ -84,7 +84,8 @@ Layers: `Page/Component -> Hook/Context -> Service -> Axios API`.
 
 ## AI Infrastructure Navigation (`.agents/`)
 
+- Primary agent: **`orchestrator`** (`.agents/agents/orchestrator/agent.md`, `mainAgent: true`). Follow the orchestrator workflow when working in this repository (or launch directly via `agy --agent orchestrator` / `/agents`).
+- Specialist subagents (`mainAgent: false`, `subagent: true`): `frontend-dev`, `backend-dev`, `security-reviewer`, `dba` in `.agents/agents/`.
 - Ecosystem map & flow index: `.agents/rules/timetowork-ecosystem.md`
 - Coding standards: `.agents/rules/code-style-frontend.md`, `.agents/rules/code-style-backend.md`, `.agents/rules/ui-components.md`
-- Agents: `orchestrator`, `frontend-dev`, `backend-dev`, `security-reviewer`, `dba` in `.agents/agents/`
 - Skills: `code-review`, `testing`, `pipeline` in `.agents/skills/`

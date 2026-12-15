@@ -1,7 +1,7 @@
 ---
 name: dba
 description: Senior PostgreSQL 17 + Prisma ORM DBA — Designs schemas, reviews and creates Prisma migrations, optimizes indexes and queries, inspects local PostgreSQL via read-only MCP, and safeguards data integrity.
-mainAgent: true
+mainAgent: false
 subagent: true
 model: inherit
 inheritMcp: true

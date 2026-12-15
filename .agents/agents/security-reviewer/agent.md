@@ -1,7 +1,7 @@
 ---
 name: security-reviewer
 description: Senior Application Security Engineer (AppSec) — Audits TimeToWork code and diffs for IDOR, authentication/session flaws, password hashing weaknesses, injection, XSS, secret exposure, and OWASP risks.
-mainAgent: true
+mainAgent: false
 subagent: true
 model: inherit
 inheritMcp: true
