@@ -111,6 +111,21 @@ export class GoogleAuthService {
     const expiresAt = getSessionExpiryDate();
     const sessionTokenHash = hashOpaqueToken(rawSessionToken);
 
+    const preExistingLogin = await this.authRepository.findExternalLoginBySubject(
+      GOOGLE_PROVIDER,
+      tokenPayload.subject,
+    );
+    const preExistingUsers = preExistingLogin
+      ? []
+      : await this.authRepository.findAllUsersByAnyEmail(tokenPayload.email);
+    const precomputedPasswordHash =
+      !preExistingLogin && preExistingUsers.length === 0
+        ? await bcrypt.hash(
+            preHashPassword(crypto.randomBytes(32).toString('base64')),
+            BCRYPT_COST,
+          )
+        : null;
+
     let userDto: UserDto;
     let autoLinkedNotice: { to: string; name: string; googleEmail: string } | null = null;
 
@@ -177,7 +192,13 @@ export class GoogleAuthService {
           );
         }
 
-        return this.createGoogleOnlyUserAndLogin(tokenPayload, sessionTokenHash, expiresAt, tx);
+        return this.createGoogleOnlyUserAndLogin(
+          tokenPayload,
+          sessionTokenHash,
+          expiresAt,
+          precomputedPasswordHash,
+          tx,
+        );
       });
     } catch (error) {
       if (isUniqueConstraintError(error)) {
@@ -353,11 +374,16 @@ export class GoogleAuthService {
     tokenPayload: GoogleTokenPayload,
     sessionTokenHash: string,
     expiresAt: Date,
+    precomputedPasswordHash: string | null,
     tx: Prisma.TransactionClient | undefined,
   ): Promise<UserDto> {
     const now = new Date();
-    const randomSecret = crypto.randomBytes(32).toString('base64');
-    const passwordHash = await bcrypt.hash(preHashPassword(randomSecret), BCRYPT_COST);
+    const passwordHash =
+      precomputedPasswordHash ??
+      (await bcrypt.hash(
+        preHashPassword(crypto.randomBytes(32).toString('base64')),
+        BCRYPT_COST,
+      ));
 
     const createdUser = await this.authRepository.createUserWithDefaultSchedule(
       {
@@ -481,19 +507,27 @@ export class GoogleAuthService {
       emailChanged: boolean;
     } | null = null;
 
-    const userDto = await this.transactionManager.run(async tx => {
-      const currentUser = await this.authRepository.findUserById(userId, tx);
+    let userDto: UserDto;
 
-      if (!currentUser)
-        throw new UnauthorizedError('Authentication required.', 'UNAUTHORIZED');
+    try {
+      userDto = await this.transactionManager.run(async tx => {
+        const initialUser = await this.authRepository.findUserById(userId, tx);
 
-      const lockEmails = [
-        currentUser.email,
-        currentUser.secondaryEmail,
-        tokenPayload.email,
-      ].filter((value): value is string => typeof value === 'string' && value.length > 0);
+        if (!initialUser)
+          throw new UnauthorizedError('Authentication required.', 'UNAUTHORIZED');
 
-      await this.authRepository.acquireEmailLocks(lockEmails, tx);
+        const lockEmails = [
+          initialUser.email,
+          initialUser.secondaryEmail,
+          tokenPayload.email,
+        ].filter((value): value is string => typeof value === 'string' && value.length > 0);
+
+        await this.authRepository.acquireEmailLocks(lockEmails, tx);
+
+        const currentUser = await this.authRepository.findUserById(userId, tx);
+
+        if (!currentUser)
+          throw new UnauthorizedError('Authentication required.', 'UNAUTHORIZED');
 
       const existingBySub = await this.authRepository.findExternalLoginBySubject(
         GOOGLE_PROVIDER,
@@ -605,7 +639,16 @@ export class GoogleAuthService {
       };
 
       return toUserDto(updatedUser, createdLogin);
-    });
+      });
+    } catch (error) {
+      if (isUniqueConstraintError(error))
+        throw new ConflictError(
+          'This Google account or email is already linked to another user.',
+          'AUTH_GOOGLE_SUB_IN_USE',
+        );
+
+      throw error;
+    }
 
     if (noticeDetails) {
       const details = noticeDetails as {

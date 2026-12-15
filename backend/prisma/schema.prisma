@@ -57,7 +57,6 @@ model UserExternalLogin {
 
   @@unique([userId, provider])
   @@unique([provider, providerUserId])
-  @@index([userId])
 }
 
 model Session {
