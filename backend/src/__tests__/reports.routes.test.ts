@@ -419,6 +419,65 @@ describe('Reports routes', () => {
     );
   });
 
+  it('should truncate sub-minute seconds so report durations match displayed HH:MM times', async () => {
+    const mondayWithSeconds: WorkSessionWithTimeOffs = {
+      id: '22222222-2222-2222-2222-222222222214',
+      userId: USER_ID,
+      workDate: new Date('2026-12-14T00:00:00.000Z'),
+      startTime: new Date('2026-12-14T10:30:10.000Z'),
+      lunchTime: new Date('2026-12-14T15:25:05.000Z'),
+      returnTime: new Date('2026-12-14T16:25:02.000Z'),
+      endTime: new Date('2026-12-14T22:08:50.000Z'),
+      lastActivityAt: null,
+      autoEnded: false,
+      autoEndConfirmedAt: null,
+      notes: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      timeOffs: [
+        {
+          id: '33333333-3333-3333-3333-333333333314',
+          workSessionId: '22222222-2222-2222-2222-222222222214',
+          userId: USER_ID,
+          snackBreakEntryId: null,
+          startTime: new Date('2026-12-14T12:00:00.000Z'),
+          endTime: new Date('2026-12-14T12:38:00.000Z'),
+          reason: 'Break',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ],
+    };
+
+    const app = createApp({
+      resolveTestUserId: async () => USER_ID,
+      scheduleRepository: buildScheduleRepo(),
+      sessionRepository: buildSessionRepo([mondayWithSeconds]),
+    });
+
+    const res = await request(app).get('/api/reports/monthly?month=2026-12');
+
+    expect(res.status).toBe(200);
+    expect(res.body.days).toHaveLength(1);
+    expect(res.body.days[0]).toMatchObject({
+      workDate: '2026-12-14',
+      morningMinutes: 257,
+      lunchMinutes: 60,
+      afternoonMinutes: 343,
+      timeOffMinutes: 38,
+      workedMinutes: 600,
+      expectedMinutes: 480,
+      varianceMinutes: 120,
+      extraMinutes: 120,
+      owedMinutes: 0,
+    });
+    expect(res.body.summary).toMatchObject({
+      totalWorkedMinutes: 600,
+      extraMinutes: 120,
+      owedMinutes: 0,
+    });
+  });
+
   it('should return 401 when unauthenticated', async () => {
     const app = createApp({
       scheduleRepository: buildScheduleRepo(),

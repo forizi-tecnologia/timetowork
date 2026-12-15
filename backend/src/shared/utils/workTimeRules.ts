@@ -3,6 +3,7 @@ import { ValidationError } from '../errors/AppError';
 export type WorkEventKey = 'start' | 'lunch' | 'return' | 'end';
 
 export const WORK_EVENT_ORDER: WorkEventKey[] = ['start', 'lunch', 'return', 'end'];
+export const MS_PER_MINUTE = 60_000;
 export const DEFAULT_MIN_LUNCH_MINUTES = 60;
 export const DEFAULT_EXPECTED_DAILY_MINUTES = 480;
 export const DEFAULT_TOLERANCE_MINUTES = 12;
@@ -307,6 +308,34 @@ export function validateSnackBreakBounds(
       'Snack break must finish before workday end time.',
       'SNACK_BEFORE_WORK_END',
     );
+}
+
+export function toEpochMinutes(date: Date): number {
+  return Math.floor(date.getTime() / MS_PER_MINUTE);
+}
+
+export function diffEpochMinutes(start: Date, end: Date): number {
+  return Math.max(0, toEpochMinutes(end) - toEpochMinutes(start));
+}
+
+export function calculateWorkedMinutes(
+  session: ChronologicalEvents,
+  timeOffs: readonly TimeInterval[],
+): number | null {
+  if (!session.startTime || !session.endTime) return null;
+
+  const grossMinutes = diffEpochMinutes(session.startTime, session.endTime);
+  const lunchMinutes =
+    session.lunchTime && session.returnTime
+      ? diffEpochMinutes(session.lunchTime, session.returnTime)
+      : 0;
+
+  let timeOffMinutes = 0;
+
+  for (const entry of timeOffs)
+    timeOffMinutes += diffEpochMinutes(entry.startTime, entry.endTime);
+
+  return Math.max(0, grossMinutes - lunchMinutes - timeOffMinutes);
 }
 
 export function calculateDayAdjustedBalanceMinutes(

@@ -1,10 +1,13 @@
 import { ValidationError } from '../shared/errors/AppError';
 import {
   calculateDayAdjustedBalanceMinutes,
+  calculateWorkedMinutes,
+  diffEpochMinutes,
   parseMonthRange,
   parseOptionalTimestamp,
   parseRequiredTimestamp,
   parseWorkDate,
+  toEpochMinutes,
   validateChronologicalEvents,
   validateTimeOffBounds,
 } from '../shared/utils/workTimeRules';
@@ -131,6 +134,29 @@ describe('workTimeRules', () => {
       expect(() =>
         parseOptionalTimestamp('2099-01-01T12:00:00.000Z', 'End time', workDate),
       ).toThrow(ValidationError);
+    });
+  });
+
+  describe('minute-truncated time arithmetic', () => {
+    it('should truncate sub-minute seconds before computing spans and worked minutes', () => {
+      const startTime = new Date('2026-12-14T10:30:10.000Z');
+      const lunchTime = new Date('2026-12-14T15:25:05.000Z');
+      const returnTime = new Date('2026-12-14T16:25:02.000Z');
+      const endTime = new Date('2026-12-14T22:08:50.000Z');
+
+      expect(toEpochMinutes(endTime) - toEpochMinutes(returnTime)).toBe(343);
+      expect(diffEpochMinutes(returnTime, endTime)).toBe(343);
+      expect(
+        calculateWorkedMinutes(
+          { startTime, lunchTime, returnTime, endTime },
+          [
+            {
+              startTime: new Date('2026-12-14T11:00:00.000Z'),
+              endTime: new Date('2026-12-14T11:38:45.000Z'),
+            },
+          ],
+        ),
+      ).toBe(600);
     });
   });
 });

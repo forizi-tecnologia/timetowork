@@ -1,5 +1,7 @@
 import {
   calculateDayAdjustedBalanceMinutes,
+  calculateWorkedMinutes,
+  diffEpochMinutes,
   getIsoWeekday,
   parseMonthRange,
 } from '../../shared/utils/workTimeRules';
@@ -14,8 +16,6 @@ import {
   type MonthlyReportScheduleDto,
   type MonthlyReportSummaryDto,
 } from './reports.types';
-
-const MS_PER_MINUTE = 60_000;
 
 export class ReportsService {
   constructor(
@@ -50,65 +50,43 @@ export class ReportsService {
     const lunchBoundaryMs = session.lunchTime ? session.lunchTime.getTime() : null;
     const returnBoundaryMs = session.returnTime ? session.returnTime.getTime() : null;
 
-    let morningTimeOffMs = 0;
-    let afternoonTimeOffMs = 0;
-    let totalTimeOffMs = 0;
+    let morningTimeOffMinutes = 0;
+    let afternoonTimeOffMinutes = 0;
+    let timeOffMinutes = 0;
 
     for (const entry of session.timeOffs) {
-      const durationMs = Math.max(0, entry.endTime.getTime() - entry.startTime.getTime());
-      totalTimeOffMs += durationMs;
+      const durationMinutes = diffEpochMinutes(entry.startTime, entry.endTime);
+      timeOffMinutes += durationMinutes;
 
       if (lunchBoundaryMs !== null && entry.endTime.getTime() <= lunchBoundaryMs)
-        morningTimeOffMs += durationMs;
+        morningTimeOffMinutes += durationMinutes;
 
       if (returnBoundaryMs !== null && entry.startTime.getTime() >= returnBoundaryMs)
-        afternoonTimeOffMs += durationMs;
+        afternoonTimeOffMinutes += durationMinutes;
     }
 
     const morningMinutes =
       session.startTime && session.lunchTime
         ? Math.max(
             0,
-            Math.round(
-              (session.lunchTime.getTime() - session.startTime.getTime() - morningTimeOffMs) /
-                MS_PER_MINUTE,
-            ),
+            diffEpochMinutes(session.startTime, session.lunchTime) - morningTimeOffMinutes,
           )
         : null;
 
     const lunchMinutes =
       session.lunchTime && session.returnTime
-        ? Math.max(
-            0,
-            Math.round((session.returnTime.getTime() - session.lunchTime.getTime()) / MS_PER_MINUTE),
-          )
+        ? diffEpochMinutes(session.lunchTime, session.returnTime)
         : null;
 
     const afternoonMinutes =
       session.returnTime && session.endTime
         ? Math.max(
             0,
-            Math.round(
-              (session.endTime.getTime() - session.returnTime.getTime() - afternoonTimeOffMs) /
-                MS_PER_MINUTE,
-            ),
+            diffEpochMinutes(session.returnTime, session.endTime) - afternoonTimeOffMinutes,
           )
         : null;
 
-    const timeOffMinutes = Math.round(totalTimeOffMs / MS_PER_MINUTE);
-    let workedMinutes: number | null = null;
-
-    if (session.startTime && session.endTime) {
-      const grossMs = Math.max(0, session.endTime.getTime() - session.startTime.getTime());
-      const lunchMs =
-        session.lunchTime && session.returnTime
-          ? Math.max(0, session.returnTime.getTime() - session.lunchTime.getTime())
-          : 0;
-      workedMinutes = Math.max(
-        0,
-        Math.round((grossMs - lunchMs - totalTimeOffMs) / MS_PER_MINUTE),
-      );
-    }
+    const workedMinutes = calculateWorkedMinutes(session, session.timeOffs);
 
     const isWorkingDay = schedule.workingDays.includes(getIsoWeekday(session.workDate));
     const expectedMinutes = isWorkingDay ? schedule.expectedDailyMinutes : 0;
