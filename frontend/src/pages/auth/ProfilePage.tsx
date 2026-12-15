@@ -1,3 +1,4 @@
+import { FileText, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -514,6 +515,23 @@ export function ProfilePage() {
           </CardFooter>
         </Card>
       </form>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.profile.legalSection.title}</CardTitle>
+          <CardDescription>{t.profile.legalSection.description}</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-3">
+          <Button type="button" variant="secondary" onClick={() => navigate('/terms')}>
+            <FileText className="h-4 w-4" aria-hidden="true" />
+            {t.profile.legalSection.termsButton}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => navigate('/privacy')}>
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            {t.profile.legalSection.privacyButton}
+          </Button>
+        </CardContent>
+      </Card>
 
       <Card className="border-rose-200 dark:border-rose-500/30">
         <CardHeader>

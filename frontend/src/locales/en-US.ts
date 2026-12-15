@@ -905,6 +905,12 @@ export const enUS: TranslationSchema = {
       successMessage: 'Password set.',
       errorTitle: 'Unable to set password.',
     },
+    legalSection: {
+      title: 'Legal & Privacy',
+      description: 'Review the Time to Work Terms of Use and Privacy Policy.',
+      termsButton: 'Terms of Use',
+      privacyButton: 'Privacy Policy',
+    },
     deleteSection: {
       title: 'Danger Zone',
       description: 'Permanently delete your account and all work tracking records.',

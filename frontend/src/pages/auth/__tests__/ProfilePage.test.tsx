@@ -102,6 +102,8 @@ function renderProfilePage(
               <MemoryRouter initialEntries={['/profile']}>
                 <Routes>
                   <Route path="/profile" element={<ProfilePage />} />
+                  <Route path="/terms" element={<div>Terms Destination</div>} />
+                  <Route path="/privacy" element={<div>Privacy Destination</div>} />
                   <Route path="/" element={<div>Landing Destination</div>} />
                 </Routes>
               </MemoryRouter>
@@ -493,5 +495,18 @@ describe('ProfilePage', () => {
     expect(authService.deleteAccount).toHaveBeenCalledWith({ confirmation: 'confirmo' });
     expect(setAuthenticatedUser).toHaveBeenCalledWith(null);
     expect(screen.getByText('Sua conta foi excluída definitivamente.')).toBeInTheDocument();
+  });
+
+  it('should navigate to Terms of Use and Privacy Policy from profile legal buttons', async () => {
+    const user = userEvent.setup();
+    renderProfilePage('pt-BR');
+
+    await user.click(screen.getByRole('button', { name: 'Termos de Uso' }));
+    expect(screen.getByText('Terms Destination')).toBeInTheDocument();
+
+    renderProfilePage('en-US');
+
+    await user.click(screen.getByRole('button', { name: 'Privacy Policy' }));
+    expect(screen.getByText('Privacy Destination')).toBeInTheDocument();
   });
 });

@@ -905,6 +905,12 @@ export const ptBR: TranslationSchema = {
       successMessage: 'Senha definida.',
       errorTitle: 'Não foi possível definir a senha.',
     },
+    legalSection: {
+      title: 'Termos e Privacidade',
+      description: 'Consulte os Termos de Uso e a Política de Privacidade do Time to Work.',
+      termsButton: 'Termos de Uso',
+      privacyButton: 'Política de Privacidade',
+    },
     deleteSection: {
       title: 'Zona de Perigo',
       description: 'Exclua permanentemente sua conta e todos os registros de ponto.',

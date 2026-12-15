@@ -766,6 +766,12 @@ export interface TranslationSchema {
       successMessage: string;
       errorTitle: string;
     };
+    legalSection: {
+      title: string;
+      description: string;
+      termsButton: string;
+      privacyButton: string;
+    };
     deleteSection: {
       title: string;
       description: string;
