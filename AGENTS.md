@@ -84,8 +84,9 @@ Layers: `Page/Component -> Hook/Context -> Service -> Axios API`.
 
 ## AI Infrastructure Navigation (`.agents/`)
 
-- Primary agent: **`orchestrator`** (`.agents/agents/orchestrator/agent.md`, `mainAgent: true`). Follow the orchestrator workflow when working in this repository (or launch directly via `agy --agent orchestrator` / `/agents`).
-- Specialist subagents (`mainAgent: false`, `subagent: true`): `frontend-dev`, `backend-dev`, `security-reviewer`, `dba` in `.agents/agents/`.
+- Centralized plugins (`forizi-core`, `stack-node-react` via `~/.ai-framework`): `.agents/plugins.json`
+- Pipeline & guard contract: `.agents/harness.json`
+- Primary agent: **`fullstack-dev`** (`agy --agent fullstack-dev` / `/agents`), orchestrating `frontend-dev`, `backend-dev`, `dba`, `security-reviewer`, and `qa-engineer`.
 - Ecosystem map & flow index: `.agents/rules/timetowork-ecosystem.md`
-- Coding standards: `.agents/rules/code-style-frontend.md`, `.agents/rules/code-style-backend.md`, `.agents/rules/ui-components.md`
-- Skills: `code-review`, `testing`, `pipeline` in `.agents/skills/`
+- Project rules & UI standards: `.agents/rules/project-overrides.md`, `.agents/rules/ui-components.md`
+- Skills: `/pipeline`, `/code-review`, `/harness-guardian`, `/aprender`, `testing-node-react`, `testing-e2e-playwright`, `qa-edge-cases`

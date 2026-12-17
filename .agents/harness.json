@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "project": {
+    "name": "TimeToWork",
+    "slug": "timetowork",
+    "codeLanguage": "en",
+    "uiLanguage": "en / pt-BR (i18n)"
+  },
+  "git": {
+    "baseBranch": "main",
+    "allowedBranchPrefixes": ["TTW", "feature/", "fix/", "chore/"],
+    "ghUser": "forizi-tecnologia",
+    "ghRepo": "forizi-tecnologia/timetowork",
+    "restoreGhUser": null,
+    "prLanguage": "en"
+  },
+  "commands": {
+    "backendBuild": "pnpm --dir backend run build",
+    "backendTest": "pnpm --dir backend test",
+    "frontendBuild": "pnpm --dir frontend run build",
+    "frontendLint": "pnpm --dir frontend run lint",
+    "frontendTest": "pnpm --dir frontend test",
+    "e2eTest": null
+  },
+  "ecosystem": {
+    "indexFile": ".agents/rules/timetowork-ecosystem.md",
+    "flowsDir": ".agents/ecosystem"
+  },
+  "landing": {
+    "enabled": true,
+    "paths": [
+      "frontend/src/pages/LandingPage.tsx",
+      "frontend/src/components/landing/LandingMockups.tsx",
+      "frontend/src/locales/",
+      "frontend/src/pages/__tests__/LandingPage.test.tsx"
+    ]
+  },
+  "agents": {
+    "reviewers": ["security-reviewer", "dba"]
+  },
+  "guards": {
+    "backend": {
+      "enabled": true,
+      "pathPrefix": "backend/src/"
+    },
+    "frontend": {
+      "enabled": true,
+      "pathPrefix": "frontend/src/",
+      "disallowHtmlComments": true
+    },
+    "extraDangerousPatterns": [
+      {
+        "pattern": "prisma\\s+migrate\\s+reset\\s+--force",
+        "message": "destructive Prisma database reset blocked without explicit authorization."
+      }
+    ]
+  }
+}

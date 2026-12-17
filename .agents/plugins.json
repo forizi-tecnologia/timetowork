@@ -1,0 +1,11 @@
+{
+  "entries": [
+    {
+      "path": "~/.ai-framework/plugins",
+      "include_only": [
+        "forizi-core",
+        "stack-node-react"
+      ]
+    }
+  ]
+}
