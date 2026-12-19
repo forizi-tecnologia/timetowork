@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -197,19 +197,21 @@ describe('ReportsPage', () => {
     expect(screen.getAllByText('8h 15m').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('8h')).toBeInTheDocument();
     expect(screen.getAllByText('+15m').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText('Incomplete')).toBeInTheDocument();
-    expect(screen.getByText('Totals')).toBeInTheDocument();
+
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('Incomplete')).toBeInTheDocument();
+    expect(within(table).getByText('Totals')).toBeInTheDocument();
 
     expect(screen.queryByText('Release prep')).not.toBeInTheDocument();
 
-    const detailsButton = screen.getByRole('button', { name: /Show details/ });
+    const detailsButton = within(table).getByRole('button', { name: /Show details/ });
     await user.click(detailsButton);
 
-    expect(screen.getByText('Release prep')).toBeInTheDocument();
-    expect(screen.getByText('Medical exam')).toBeInTheDocument();
+    expect(within(table).getByText('Release prep')).toBeInTheDocument();
+    expect(within(table).getByText('Medical exam')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Hide details/ }));
-    expect(screen.queryByText('Release prep')).not.toBeInTheDocument();
+    await user.click(within(table).getByRole('button', { name: /Hide details/ }));
+    expect(within(table).queryByText('Release prep')).not.toBeInTheDocument();
   });
 
   it('should navigate between months and request the corresponding monthly report', async () => {
@@ -217,7 +219,7 @@ describe('ReportsPage', () => {
     const prevMonth = shiftYearMonth(CURRENT_MONTH, -1);
     renderReportsPage();
 
-    await screen.findByText('Totals');
+    await screen.findByRole('table');
     expect(reportService.getMonthlyReport).toHaveBeenCalledWith(CURRENT_MONTH);
 
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
@@ -307,7 +309,7 @@ describe('ReportsPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'Relatórios de Trabalho' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('Totais')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getByText('Totais')).toBeInTheDocument();
 
     const exportButton = screen.getByRole('button', { name: 'Gerar Relatório HTML' });
     await user.click(exportButton);
