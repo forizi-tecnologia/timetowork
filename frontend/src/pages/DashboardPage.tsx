@@ -1199,7 +1199,7 @@ export function DashboardPage() {
         </div>
 
         <div
-          className={`flex items-center gap-3 self-start rounded-2xl border px-4 py-2 sm:self-auto ${expectedFinishSpotlightClass}`}
+          className={`flex w-full items-center justify-center gap-3 rounded-2xl border px-4 py-2 sm:w-auto sm:justify-start ${expectedFinishSpotlightClass}`}
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300">
             <Clock className="h-4 w-4" aria-hidden="true" />

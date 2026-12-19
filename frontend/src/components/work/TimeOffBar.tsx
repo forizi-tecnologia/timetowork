@@ -89,7 +89,7 @@ export function TimeOffBar({
 
   return (
     <Card>
-      <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
         <div className="flex items-center gap-3">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-700 dark:bg-obsidian-800 dark:text-sky-400">
             <PauseCircle className="h-4 w-4" aria-hidden="true" />
@@ -102,17 +102,17 @@ export function TimeOffBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full items-center gap-2 sm:w-auto sm:flex-wrap">
           {onOpenSnackModal && (
             <Button
               variant={snackActive && snackExceeded ? 'danger' : 'secondary'}
               size="sm"
               onClick={onOpenSnackModal}
-              className={
+              className={`h-9 flex-auto gap-1.5 px-2.5 text-xs sm:h-auto sm:flex-none sm:gap-2 sm:px-3 sm:text-sm ${
                 snackActive && !snackExceeded
                   ? 'border-sky-300 bg-sky-50 text-sky-700 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:bg-sky-500/25'
                   : ''
-              }
+              }`}
             >
               <Coffee className="h-3.5 w-3.5" aria-hidden="true" />
               {snackActive && snackCountdown ? (
@@ -130,6 +130,7 @@ export function TimeOffBar({
             size="sm"
             disabled={actionDisabled}
             onClick={onToggleTimer}
+            className="h-9 flex-auto gap-1.5 px-2.5 text-xs sm:h-auto sm:flex-none sm:gap-2 sm:px-3 sm:text-sm"
           >
             <TimerIcon className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{timerLabel}</span>
@@ -140,6 +141,7 @@ export function TimeOffBar({
             size="sm"
             onClick={onToggleExpand}
             aria-expanded={expanded}
+            className="h-9 flex-auto gap-1.5 px-2.5 text-xs sm:h-auto sm:flex-none sm:gap-2 sm:px-3 sm:text-sm"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{t.dashboard.timeOff.manualButton}</span>
