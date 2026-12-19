@@ -521,14 +521,24 @@ export function ProfilePage() {
           <CardTitle>{t.profile.legalSection.title}</CardTitle>
           <CardDescription>{t.profile.legalSection.description}</CardDescription>
         </CardHeader>
-        <CardContent className="flex flex-wrap gap-3">
-          <Button type="button" variant="secondary" onClick={() => navigate('/terms')}>
-            <FileText className="h-4 w-4" aria-hidden="true" />
-            {t.profile.legalSection.termsButton}
+        <CardContent className="flex flex-wrap gap-2.5 sm:gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            className="flex-auto px-3 text-xs sm:flex-none sm:px-4 sm:text-sm"
+            onClick={() => navigate('/terms')}
+          >
+            <FileText className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t.profile.legalSection.termsButton}</span>
           </Button>
-          <Button type="button" variant="secondary" onClick={() => navigate('/privacy')}>
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-            {t.profile.legalSection.privacyButton}
+          <Button
+            type="button"
+            variant="secondary"
+            className="flex-auto px-3 text-xs sm:flex-none sm:px-4 sm:text-sm"
+            onClick={() => navigate('/privacy')}
+          >
+            <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t.profile.legalSection.privacyButton}</span>
           </Button>
         </CardContent>
       </Card>
@@ -541,9 +551,13 @@ export function ProfilePage() {
           <CardDescription>{t.profile.deleteSection.description}</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="danger" onClick={handleOpenDeleteModal}>
+          <button
+            type="button"
+            onClick={handleOpenDeleteModal}
+            className="inline-flex items-center rounded-sm text-sm font-medium text-rose-600 underline-offset-4 transition-colors hover:text-rose-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 dark:text-rose-400 dark:hover:text-rose-300"
+          >
             {t.profile.deleteSection.openModalButton}
-          </Button>
+          </button>
         </CardContent>
       </Card>
 

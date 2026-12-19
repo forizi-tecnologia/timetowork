@@ -221,7 +221,36 @@ export function LandingPage() {
       </main>
 
       <footer className="border-t border-slate-200 bg-white dark:border-slate-800/80 dark:bg-obsidian-950">
-        <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
+        <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-8 text-center md:hidden">
+          <div className="flex flex-wrap items-center justify-center gap-5 text-sm">
+            <Link
+              to="/privacy"
+              className="text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            >
+              {t.landing.footer.privacyPolicy}
+            </Link>
+            <Link
+              to="/terms"
+              className="text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            >
+              {t.landing.footer.termsOfUse}
+            </Link>
+          </div>
+
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {t.common.byPrefix}{' '}
+            <a
+              href={t.landing.footer.companyUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-slate-700 hover:text-sky-600 hover:underline dark:text-slate-200 dark:hover:text-sky-400"
+            >
+              {t.landing.footer.companyName}
+            </a>
+          </p>
+        </div>
+
+        <div className="mx-auto hidden max-w-6xl items-center justify-between gap-6 px-6 py-10 md:flex">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">

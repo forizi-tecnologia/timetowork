@@ -429,6 +429,8 @@ describe('DashboardPage', () => {
   });
 
   it('should support quick punch for next pending step and open manual modal for next pending step', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(localHHMMToIso(TODAY, '12:00')));
     const user = userEvent.setup();
     vi.mocked(sessionService.getByDate).mockResolvedValue(
       makeSession({
