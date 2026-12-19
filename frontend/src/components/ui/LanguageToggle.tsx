@@ -6,7 +6,13 @@ import type { SupportedLocale } from '@/types/auth';
 export interface LanguageToggleProps {
   className?: string;
   variant?: 'pill' | 'flag-menu';
+  menuPlacement?: 'bottom-start' | 'top-end';
 }
+
+const MENU_PLACEMENT_CLASS: Record<'bottom-start' | 'top-end', string> = {
+  'bottom-start': 'top-full left-0 mt-1.5',
+  'top-end': 'bottom-full right-0 mb-1.5',
+};
 
 interface FlagOption {
   locale: SupportedLocale;
@@ -56,7 +62,11 @@ function CountryFlag({ locale }: { locale: SupportedLocale }) {
   );
 }
 
-export function LanguageToggle({ className = '', variant = 'pill' }: LanguageToggleProps) {
+export function LanguageToggle({
+  className = '',
+  variant = 'pill',
+  menuPlacement = 'bottom-start',
+}: LanguageToggleProps) {
   const { locale, setLocale, toggleLocale, t } = useI18n();
   const [menuOpen, setMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -102,7 +112,7 @@ export function LanguageToggle({ className = '', variant = 'pill' }: LanguageTog
           <div
             role="menu"
             aria-label={t.common.languageLabel}
-            className="absolute top-full left-0 z-40 mt-1.5 w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-obsidian-900 dark:shadow-black/50"
+            className={`absolute z-40 w-44 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-obsidian-900 dark:shadow-black/50 ${MENU_PLACEMENT_CLASS[menuPlacement]}`}
           >
             {FLAG_OPTIONS.map(option => {
               const selected = option.locale === locale;

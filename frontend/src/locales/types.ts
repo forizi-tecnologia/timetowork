@@ -57,8 +57,13 @@ export interface TranslationSchema {
     primaryLabel: string;
     mobileLabel: string;
     timeTracking: string;
+    trackingShort: string;
     workSchedule: string;
+    scheduleShort: string;
     reports: string;
+    profile: string;
+    more: string;
+    moreSheetTitle: string;
     admin: string;
     openMenu: string;
     closeMenu: string;

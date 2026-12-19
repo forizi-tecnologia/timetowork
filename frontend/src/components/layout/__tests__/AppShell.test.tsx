@@ -115,11 +115,24 @@ describe('AppShell', () => {
 
     expect(screen.getAllByText('Time to Work').length).toBeGreaterThanOrEqual(1);
     expect(container.querySelector('img[src="/logo.png"]')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Time Tracking' })).toHaveAttribute('href', '/tracking');
-    expect(screen.getByRole('link', { name: 'Work Schedule' })).toHaveAttribute('href', '/schedule');
-    expect(screen.getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/reports');
-    expect(screen.getAllByRole('button', { name: 'Language' })).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Switch to light theme' })).toHaveLength(2);
+
+    const primaryNav = screen.getByRole('navigation', { name: 'Primary navigation' });
+    expect(within(primaryNav).getByRole('link', { name: 'Time Tracking' })).toHaveAttribute(
+      'href',
+      '/tracking',
+    );
+    expect(within(primaryNav).getByRole('link', { name: 'Work Schedule' })).toHaveAttribute(
+      'href',
+      '/schedule',
+    );
+    expect(within(primaryNav).getByRole('link', { name: 'Reports' })).toHaveAttribute(
+      'href',
+      '/reports',
+    );
+
+    expect(screen.getAllByRole('button', { name: 'Language' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Switch to light theme' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Open navigation menu' })).not.toBeInTheDocument();
     expect(screen.getByText('Alice')).toBeInTheDocument();
     expect(screen.queryByText('Alice Silva')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open profile settings' })).toHaveAttribute(
@@ -129,6 +142,16 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
     expect(screen.getByText('Dashboard Content')).toBeInTheDocument();
 
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    const mobileTabLinks = within(mobileNav).getAllByRole('link');
+    expect(mobileTabLinks.map(link => link.getAttribute('href'))).toEqual([
+      '/tracking',
+      '/schedule',
+      '/reports',
+      '/profile',
+    ]);
+    expect(within(mobileNav).getByRole('button', { name: 'More' })).toBeInTheDocument();
+
     const footer = screen.getByRole('contentinfo');
     expect(footer).toHaveTextContent(`By Forizi v${APP_VERSION}`);
     const companyLink = within(footer).getByRole('link', { name: 'Forizi' });
@@ -137,17 +160,26 @@ describe('AppShell', () => {
     expect(companyLink).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
-  it('should render first-name profile link and sign out inside the mobile menu drawer', async () => {
+  it('should render user info, toggles, sign out, Forizi link, and version inside the mobile More sheet', async () => {
     const user = userEvent.setup();
     renderAppShell();
 
-    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    await user.click(screen.getByRole('button', { name: 'More' }));
 
-    const profileLinks = screen.getAllByRole('link', { name: 'Open profile settings' });
-    expect(profileLinks).toHaveLength(2);
-    expect(profileLinks[1]).toHaveAttribute('href', '/profile');
-    expect(screen.getAllByText('Alice')).toHaveLength(2);
-    expect(screen.getAllByRole('button', { name: 'Sign out' })).toHaveLength(2);
+    const sheet = screen.getByRole('dialog', { name: 'More options' });
+    expect(within(sheet).getByText('Alice Silva')).toBeInTheDocument();
+    expect(within(sheet).getByText('alice@example.com')).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Language' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Switch to light theme' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('link', { name: 'Forizi' })).toHaveAttribute(
+      'href',
+      'https://forizi.com.br',
+    );
+    expect(within(sheet).getByText(`v${APP_VERSION}`)).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'More options' })).not.toBeInTheDocument();
   });
 
   it('should switch language between EN-US and PT-BR from the circular flag menu', async () => {
@@ -157,12 +189,19 @@ describe('AppShell', () => {
     await user.click(screen.getAllByRole('button', { name: 'Language' })[0]);
     await user.click(screen.getByRole('menuitemradio', { name: 'Português (BR)' }));
 
-    expect(screen.getByRole('link', { name: 'Registro de Ponto' })).toHaveAttribute(
+    const primaryNav = screen.getByRole('navigation', { name: 'Navegação principal' });
+    expect(within(primaryNav).getByRole('link', { name: 'Registro de Ponto' })).toHaveAttribute(
       'href',
       '/tracking',
     );
-    expect(screen.getByRole('link', { name: 'Jornada' })).toHaveAttribute('href', '/schedule');
-    expect(screen.getByRole('link', { name: 'Relatórios' })).toHaveAttribute('href', '/reports');
+    expect(within(primaryNav).getByRole('link', { name: 'Jornada' })).toHaveAttribute(
+      'href',
+      '/schedule',
+    );
+    expect(within(primaryNav).getByRole('link', { name: 'Relatórios' })).toHaveAttribute(
+      'href',
+      '/reports',
+    );
     expect(screen.getByRole('button', { name: 'Sair' })).toBeInTheDocument();
   });
 
@@ -180,7 +219,7 @@ describe('AppShell', () => {
     expect(screen.getByText('Login Page')).toBeInTheDocument();
   });
 
-  it('should hide Admin navigation link for non-admin users and show it in desktop and mobile nav for admins', async () => {
+  it('should hide Admin navigation link for non-admin users and show it in desktop and mobile More sheet for admins', async () => {
     const user = userEvent.setup();
     const { unmount } = renderAppShell(makeAuthValue({ user: MOCK_USER }));
 
@@ -192,10 +231,9 @@ describe('AppShell', () => {
     const desktopAdminLink = screen.getByRole('link', { name: 'Admin' });
     expect(desktopAdminLink).toHaveAttribute('href', '/admin');
 
-    await user.click(screen.getByRole('button', { name: 'Open navigation menu' }));
+    await user.click(screen.getByRole('button', { name: 'More' }));
 
-    const adminLinks = screen.getAllByRole('link', { name: 'Admin' });
-    expect(adminLinks).toHaveLength(2);
-    expect(adminLinks[1]).toHaveAttribute('href', '/admin');
+    const sheet = screen.getByRole('dialog', { name: 'More options' });
+    expect(within(sheet).getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin');
   });
 });
