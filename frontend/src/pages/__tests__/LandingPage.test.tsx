@@ -118,16 +118,23 @@ describe('LandingPage', () => {
       screen.getByText('Arrived 15 minutes late or went 3 minutes over your snack break?'),
     ).toBeInTheDocument();
 
-    const companyLink = screen.getByRole('link', { name: 'Forizi' });
-    expect(companyLink).toHaveAttribute('href', 'https://forizi.com.br');
-    expect(companyLink).toHaveAttribute('target', '_blank');
-    expect(companyLink).toHaveAttribute('rel', 'noopener noreferrer');
+    const companyLinks = screen.getAllByRole('link', { name: 'Forizi' });
+    expect(companyLinks).toHaveLength(2);
+    for (const companyLink of companyLinks) {
+      expect(companyLink).toHaveAttribute('href', 'https://forizi.com.br');
+      expect(companyLink).toHaveAttribute('target', '_blank');
+      expect(companyLink).toHaveAttribute('rel', 'noopener noreferrer');
+    }
 
     const contactLink = screen.getByRole('link', { name: 'contato@forizi.com.br' });
     expect(contactLink).toHaveAttribute('href', 'mailto:contato@forizi.com.br');
 
-    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
-    expect(screen.getByRole('link', { name: 'Terms of Use' })).toHaveAttribute('href', '/terms');
+    for (const privacyLink of screen.getAllByRole('link', { name: 'Privacy Policy' }))
+      expect(privacyLink).toHaveAttribute('href', '/privacy');
+
+    for (const termsLink of screen.getAllByRole('link', { name: 'Terms of Use' }))
+      expect(termsLink).toHaveAttribute('href', '/terms');
+
     expect(screen.getByText(`v${APP_VERSION}`)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Get started free' })).toHaveAttribute(
       'href',
@@ -164,10 +171,8 @@ describe('LandingPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Dom')).toBeInTheDocument();
     expect(screen.getByText('Sáb')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Política de Privacidade' })).toHaveAttribute(
-      'href',
-      '/privacy',
-    );
+    for (const privacyLink of screen.getAllByRole('link', { name: 'Política de Privacidade' }))
+      expect(privacyLink).toHaveAttribute('href', '/privacy');
   });
 
   it('should show Open Time Tracking CTAs when user is authenticated', () => {
