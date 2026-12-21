@@ -158,20 +158,7 @@ vite.config.ts.timestamp-*
 
 # >>> ai-framework (generated — do not edit)
 .agents/.ai-framework-manifest.json
-.agents/agents/backend-dev/
-.agents/agents/dba/
-.agents/agents/frontend-dev/
-.agents/agents/fullstack-dev/
-.agents/agents/qa-engineer/
-.agents/agents/security-reviewer/
 .agents/hooks.json
 .agents/hooks/
 .agents/rules/fw-*.md
-.agents/skills/aprender/
-.agents/skills/code-review/
-.agents/skills/harness-guardian/
-.agents/skills/pipeline/
-.agents/skills/qa-edge-cases/
-.agents/skills/testing-e2e-playwright/
-.agents/skills/testing-node-react/
 # <<< ai-framework
