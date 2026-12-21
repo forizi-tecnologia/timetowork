@@ -256,4 +256,26 @@ describe('htmlReportGenerator', () => {
 
     expect(html).toContain('"durationDisplay":"30m"');
   });
+
+  it('should return 0m when time off timestamps are not strict ISO-8601 strings with offset', () => {
+    const report = makeSampleReport();
+    report.days[0].timeOffs = [
+      {
+        id: 'to-non-iso',
+        workSessionId: 'ws-1',
+        startTime: '2026-12-02 10:00',
+        endTime: '2026-12-02 10:30',
+        reason: 'Invalid format',
+      },
+    ];
+
+    const html = generateMonthlyHtmlReport(report, {
+      locale: 'en-US',
+      timeFormat: '24h',
+      userName: 'Dev User',
+      labels: enUS.reports,
+    });
+
+    expect(html).toContain('"durationDisplay":"0m"');
+  });
 });
