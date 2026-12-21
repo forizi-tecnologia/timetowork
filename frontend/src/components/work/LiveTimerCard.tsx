@@ -1,8 +1,10 @@
-import { CheckCircle2, Clock, Edit3, Lock, Play } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Clock, Edit3, Lock, Play } from 'lucide-react';
 import { Button, Card, CardContent, CardHeader, CardTitle } from '@/components/ui';
 import { useI18n } from '@/hooks/useI18n';
+import type { TimeFormat } from '@/hooks/usePreferences';
 import { interpolate } from '@/locales';
 import {
+  formatDisplayTime,
   formatDuration,
   type WorkEventKey,
   type WorkdayPhase,
@@ -14,9 +16,12 @@ export interface LiveTimerCardProps {
   progressPercent: number;
   phase: WorkdayPhase;
   nextStep: WorkEventKey | null;
+  scheduledTime: string | null;
+  timeFormat: TimeFormat;
   locked: boolean;
   submitting: boolean;
   onQuickPunch: (step: WorkEventKey) => void;
+  onRecordScheduled: (step: WorkEventKey) => void;
   onOpenManual: (step: WorkEventKey) => void;
 }
 
@@ -29,9 +34,12 @@ export function LiveTimerCard({
   progressPercent,
   phase,
   nextStep,
+  scheduledTime,
+  timeFormat,
   locked,
   submitting,
   onQuickPunch,
+  onRecordScheduled,
   onOpenManual,
 }: LiveTimerCardProps) {
   const { t } = useI18n();
@@ -42,6 +50,16 @@ export function LiveTimerCard({
   });
   const actionDisabled = locked || submitting;
   const nextStepLabel = nextStep ? t.dashboard.steps[nextStep] : '';
+  const formattedScheduledTime = scheduledTime ? formatDisplayTime(scheduledTime, timeFormat) : null;
+  const scheduledDisabled = actionDisabled || !formattedScheduledTime;
+  const scheduledTooltip = nextStep
+    ? formattedScheduledTime
+      ? interpolate(t.dashboard.card.recordScheduledAria, {
+          step: nextStepLabel,
+          time: formattedScheduledTime,
+        })
+      : interpolate(t.dashboard.card.scheduledUnavailable, { step: nextStepLabel })
+    : '';
   const ringStrokeClass =
     phase === 'on_time_off'
       ? 'stroke-amber-500 dark:stroke-amber-400'
@@ -107,29 +125,49 @@ export function LiveTimerCard({
         </div>
 
         {nextStep ? (
-          <div className="flex w-full max-w-xs items-center gap-2.5">
+          <div className="flex w-full items-center justify-center gap-2">
             <Button
               variant="primary"
-              size="md"
+              size="sm"
               disabled={actionDisabled}
               loading={submitting}
               onClick={() => onQuickPunch(nextStep)}
               className="flex-1"
             >
-              <Play className="h-4 w-4" aria-hidden="true" />
+              <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{t.dashboard.timer.punchAction[nextStep]}</span>
             </Button>
 
             <Button
               variant="secondary"
-              size="md"
+              size="sm"
               disabled={actionDisabled}
               onClick={() => onOpenManual(nextStep)}
               aria-label={interpolate(t.dashboard.timer.manualAriaLabel, { step: nextStepLabel })}
             >
-              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{t.dashboard.timer.manualButton}</span>
             </Button>
+
+            <span className="inline-flex shrink-0" title={scheduledTooltip}>
+              <Button
+                variant="secondary"
+                size="icon"
+                disabled={scheduledDisabled}
+                onClick={() => onRecordScheduled(nextStep)}
+                aria-label={scheduledTooltip}
+                className="h-8 w-8"
+              >
+                <CalendarClock
+                  className={
+                    !scheduledDisabled
+                      ? 'h-4 w-4 text-sky-600 dark:text-sky-400'
+                      : 'h-4 w-4'
+                  }
+                  aria-hidden="true"
+                />
+              </Button>
+            </span>
           </div>
         ) : (
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1.5 text-sm font-semibold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">

@@ -2,7 +2,7 @@ import type { TimeFormat } from '@/hooks/usePreferences';
 import { interpolate, type TranslationSchema } from '@/locales';
 import { enUS } from '@/locales/en-US';
 import type { SupportedLocale } from '@/types/auth';
-import type { SnackBreakMode, SnackPeriod } from '@/types/work';
+import type { SnackBreakMode, SnackPeriod, WorkScheduleDto } from '@/types/work';
 
 export type WorkEventKey = 'start' | 'lunch' | 'return' | 'end';
 export type WorkdayPhase =
@@ -498,6 +498,73 @@ export function calculateDailySummary(
     owedMinutes,
     nonWorkingDay: !scheduledWorkingDay,
   };
+}
+
+export type ScheduledTimeConfig = Pick<
+  WorkScheduleDto,
+  | 'expectedStartTime'
+  | 'expectedLunchStart'
+  | 'expectedLunchEnd'
+  | 'expectedEndTime'
+  | 'minLunchMinutes'
+>;
+
+export function getPreviousWorkEvent(step: WorkEventKey): WorkEventKey | null {
+  const index = WORK_EVENT_ORDER.indexOf(step);
+
+  if (index <= 0) return null;
+
+  return WORK_EVENT_ORDER[index - 1];
+}
+
+export function getScheduledLunchDurationMinutes(
+  schedule: Pick<
+    WorkScheduleDto,
+    'expectedLunchStart' | 'expectedLunchEnd' | 'minLunchMinutes'
+  > | null,
+): number {
+  const minLunch = schedule?.minLunchMinutes ?? DEFAULT_MIN_LUNCH_MINUTES;
+
+  if (!schedule?.expectedLunchStart || !schedule?.expectedLunchEnd) return minLunch;
+
+  const startMin = toMinutes(schedule.expectedLunchStart);
+  const endMin = toMinutes(schedule.expectedLunchEnd);
+
+  if (startMin === -1 || endMin === -1 || endMin <= startMin) return minLunch;
+
+  return Math.max(endMin - startMin, minLunch);
+}
+
+export function resolveScheduledStepTime(
+  step: WorkEventKey,
+  events: WorkDayEvents,
+  schedule: ScheduledTimeConfig | null,
+): string | null {
+  if (!schedule) return null;
+
+  switch (step) {
+    case 'start':
+      return toMinutes(schedule.expectedStartTime) !== -1 ? schedule.expectedStartTime : null;
+    case 'lunch':
+      return schedule.expectedLunchStart && toMinutes(schedule.expectedLunchStart) !== -1
+        ? schedule.expectedLunchStart
+        : null;
+    case 'return': {
+      if (!events.lunch) return null;
+
+      const lunchMin = toMinutes(events.lunch);
+
+      if (lunchMin === -1) return null;
+
+      const returnMin = lunchMin + getScheduledLunchDurationMinutes(schedule);
+
+      if (returnMin >= MINUTES_PER_DAY) return null;
+
+      return formatMinutesToHHMM(returnMin);
+    }
+    case 'end':
+      return toMinutes(schedule.expectedEndTime) !== -1 ? schedule.expectedEndTime : null;
+  }
 }
 
 export function getNextPendingEvent(events: WorkDayEvents): WorkEventKey | null {

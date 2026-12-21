@@ -928,4 +928,204 @@ describe('DashboardPage', () => {
 
     expect(sessionService.recordActivityBeacon).not.toHaveBeenCalled();
   });
+
+  it('should record scheduled start, lunch, calculated return, and end while enforcing timeline order and disabling recorded steps', async () => {
+    const user = userEvent.setup();
+    vi.mocked(scheduleService.getSchedule).mockResolvedValue({
+      ...DEFAULT_SCHEDULE,
+      expectedStartTime: '08:00',
+      expectedLunchStart: '12:00',
+      expectedLunchEnd: '13:00',
+      expectedEndTime: '18:00',
+      minLunchMinutes: 60,
+    });
+    vi.mocked(sessionService.getByDate).mockResolvedValue(makeSession());
+    vi.mocked(sessionService.upsertByDate)
+      .mockResolvedValueOnce(
+        makeSession({
+          startTime: localHHMMToIso(TODAY, '08:00'),
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeSession({
+          startTime: localHHMMToIso(TODAY, '08:00'),
+          lunchTime: localHHMMToIso(TODAY, '12:00'),
+        }),
+      );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole('button', { name: 'Record scheduled Start (08:00)' }),
+      ).toHaveLength(2);
+    });
+
+    const timerCard = screen.getByText('Live Timer & Quick Punch').closest('div')?.parentElement as HTMLElement;
+    const timelineCard = screen.getByText('Day Timeline').closest('div')?.parentElement as HTMLElement;
+
+    expect(
+      within(timerCard).getByRole('button', { name: 'Record scheduled Start (08:00)' }),
+    ).toBeEnabled();
+    expect(
+      within(timelineCard).getByRole('button', { name: 'Record scheduled Start (08:00)' }),
+    ).toBeEnabled();
+
+    expect(
+      within(timelineCard).getByRole('button', { name: 'Record Start before recording Lunch.' }),
+    ).toBeDisabled();
+    expect(
+      within(timelineCard).getByRole('button', { name: 'Record Start before recording Return.' }),
+    ).toBeDisabled();
+    expect(
+      within(timelineCard).getByRole('button', { name: 'Record Start before recording End.' }),
+    ).toBeDisabled();
+    expect(within(timelineCard).getByRole('button', { name: 'Record Return now' })).toBeDisabled();
+
+    await user.click(
+      within(timelineCard).getByRole('button', { name: 'Record scheduled Start (08:00)' }),
+    );
+
+    await waitFor(() => {
+      expect(sessionService.upsertByDate).toHaveBeenCalledWith(TODAY, {
+        startTime: localHHMMToIso(TODAY, '08:00'),
+      });
+    });
+
+    expect(
+      within(timelineCard).getByRole('button', {
+        name: 'Start is already recorded. Clear it to use the scheduled time again.',
+      }),
+    ).toBeDisabled();
+    expect(
+      within(timerCard).getByRole('button', { name: 'Record scheduled Lunch (12:00)' }),
+    ).toBeEnabled();
+    expect(
+      within(timelineCard).getByRole('button', { name: 'Record scheduled Lunch (12:00)' }),
+    ).toBeEnabled();
+    expect(
+      within(timelineCard).getByRole('button', { name: 'Record Lunch before recording Return.' }),
+    ).toBeDisabled();
+
+    await user.click(
+      within(timerCard).getByRole('button', { name: 'Record scheduled Lunch (12:00)' }),
+    );
+
+    await waitFor(() => {
+      expect(sessionService.upsertByDate).toHaveBeenCalledWith(TODAY, {
+        lunchTime: localHHMMToIso(TODAY, '12:00'),
+      });
+    });
+  });
+
+  it('should compute scheduled return using configured lunch duration and record fixed expected end time', async () => {
+    const user = userEvent.setup();
+    vi.mocked(scheduleService.getSchedule).mockResolvedValue({
+      ...DEFAULT_SCHEDULE,
+      expectedStartTime: '08:00',
+      expectedLunchStart: '12:00',
+      expectedLunchEnd: '13:00',
+      expectedEndTime: '18:00',
+      minLunchMinutes: 60,
+    });
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:00'),
+        lunchTime: localHHMMToIso(TODAY, '12:31'),
+      }),
+    );
+    vi.mocked(sessionService.upsertByDate)
+      .mockResolvedValueOnce(
+        makeSession({
+          startTime: localHHMMToIso(TODAY, '08:00'),
+          lunchTime: localHHMMToIso(TODAY, '12:31'),
+          returnTime: localHHMMToIso(TODAY, '13:31'),
+        }),
+      )
+      .mockResolvedValueOnce(
+        makeSession({
+          startTime: localHHMMToIso(TODAY, '08:00'),
+          lunchTime: localHHMMToIso(TODAY, '12:31'),
+          returnTime: localHHMMToIso(TODAY, '13:31'),
+          endTime: localHHMMToIso(TODAY, '18:00'),
+        }),
+      );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByRole('button', { name: 'Record scheduled Return (13:31)' }),
+      ).toHaveLength(2);
+    });
+
+    const timerCard = screen.getByText('Live Timer & Quick Punch').closest('div')?.parentElement as HTMLElement;
+    const timelineCard = screen.getByText('Day Timeline').closest('div')?.parentElement as HTMLElement;
+
+    await user.click(
+      within(timerCard).getByRole('button', { name: 'Record scheduled Return (13:31)' }),
+    );
+
+    await waitFor(() => {
+      expect(sessionService.upsertByDate).toHaveBeenCalledWith(TODAY, {
+        returnTime: localHHMMToIso(TODAY, '13:31'),
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        within(timelineCard).getByRole('button', { name: 'Record scheduled End (18:00)' }),
+      ).toBeEnabled();
+    });
+
+    await user.click(
+      within(timelineCard).getByRole('button', { name: 'Record scheduled End (18:00)' }),
+    );
+
+    await waitFor(() => {
+      expect(sessionService.upsertByDate).toHaveBeenCalledWith(TODAY, {
+        endTime: localHHMMToIso(TODAY, '18:00'),
+      });
+    });
+
+    expect(
+      within(timelineCard).getByRole('button', {
+        name: 'End is already recorded. Clear it to use the scheduled time again.',
+      }),
+    ).toBeDisabled();
+  });
+
+  it('should re-enable scheduled button after clearing a recorded step', async () => {
+    const user = userEvent.setup();
+    vi.mocked(scheduleService.getSchedule).mockResolvedValue({
+      ...DEFAULT_SCHEDULE,
+      expectedStartTime: '08:00',
+    });
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:00'),
+      }),
+    );
+    vi.mocked(sessionService.clearEventCascade).mockResolvedValue(makeSession());
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', {
+          name: 'Start is already recorded. Clear it to use the scheduled time again.',
+        }),
+      ).toBeDisabled();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Clear Start' }));
+
+    await waitFor(() => {
+      expect(sessionService.clearEventCascade).toHaveBeenCalledWith(TODAY, 'start');
+    });
+
+    expect(
+      screen.getAllByRole('button', { name: 'Record scheduled Start (08:00)' }),
+    ).toHaveLength(2);
+  });
 });

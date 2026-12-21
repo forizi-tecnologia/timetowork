@@ -45,6 +45,7 @@ import {
   getTodayWorkDate,
   isoToLocalHHMM,
   localHHMMToIso,
+  resolveScheduledStepTime,
   toMinutes,
   validateTimeOffEntry,
   validateWorkEvents,
@@ -406,6 +407,16 @@ export function DashboardPage() {
     [events, timeOffs, expectedDailyMinutes, minLunchMinutes],
   );
 
+  const scheduledTimes = useMemo<Record<WorkEventKey, string | null>>(
+    () => ({
+      start: resolveScheduledStepTime('start', events, schedule),
+      lunch: resolveScheduledStepTime('lunch', events, schedule),
+      return: resolveScheduledStepTime('return', events, schedule),
+      end: resolveScheduledStepTime('end', events, schedule),
+    }),
+    [events, schedule],
+  );
+
   const dailySummary = useMemo(
     () =>
       calculateDailySummary(
@@ -504,11 +515,10 @@ export function DashboardPage() {
     });
   }, [activeTimeOffStart, events, pendingClearStep, t.dashboard, timeOffs.length]);
 
-  async function handleRecordStepNow(stepKey: WorkEventKey): Promise<void> {
+  async function recordStepAtTime(stepKey: WorkEventKey, timeHHMM: string): Promise<void> {
     if (submitting || locked) return;
 
-    const now = getCurrentTimeHHMM();
-    const candidate: WorkDayEvents = { ...events, [stepKey]: now };
+    const candidate: WorkDayEvents = { ...events, [stepKey]: timeHHMM };
     const validationError = validateWorkEvents(
       candidate,
       minLunchMinutes,
@@ -524,7 +534,7 @@ export function DashboardPage() {
     setSubmitting(true);
     try {
       const updated = await sessionService.upsertByDate(selectedDate, {
-        [STEP_PAYLOAD_FIELD[stepKey]]: localHHMMToIso(selectedDate, now),
+        [STEP_PAYLOAD_FIELD[stepKey]]: localHHMMToIso(selectedDate, timeHHMM),
       });
       applySessionDto(updated);
       await refreshBalance();
@@ -537,6 +547,22 @@ export function DashboardPage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleRecordStepNow(stepKey: WorkEventKey): Promise<void> {
+    if (liveProgress.nextStep !== stepKey) return;
+
+    await recordStepAtTime(stepKey, getCurrentTimeHHMM());
+  }
+
+  async function handleRecordScheduledStep(stepKey: WorkEventKey): Promise<void> {
+    if (liveProgress.nextStep !== stepKey || events[stepKey] !== null) return;
+
+    const scheduledTime = scheduledTimes[stepKey];
+
+    if (!scheduledTime) return;
+
+    await recordStepAtTime(stepKey, scheduledTime);
   }
 
   function handleOpenStepModal(stepKey: WorkEventKey): void {
@@ -621,11 +647,11 @@ export function DashboardPage() {
     if (locked) return;
 
     const affected = getEventsToClear(events, stepKey);
-    const hasCascade =
+    const cascades =
       affected.length > 1 ||
       (stepKey === 'start' && (timeOffs.length > 0 || activeTimeOffStart !== null));
 
-    if (hasCascade) {
+    if (cascades) {
       setPendingClearStep(stepKey);
       return;
     }
@@ -1224,26 +1250,31 @@ export function DashboardPage() {
         onConfirm={workDate => void handleConfirmAutoEnd(workDate)}
       />
 
-      <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
         <LiveTimerCard
           workedMinutes={liveProgress.workedMinutes}
           expectedDailyMinutes={expectedDailyMinutes}
           progressPercent={liveProgress.progressPercent}
           phase={liveProgress.phase}
           nextStep={liveProgress.nextStep}
+          scheduledTime={liveProgress.nextStep ? scheduledTimes[liveProgress.nextStep] : null}
+          timeFormat={timeFormat}
           locked={locked}
           submitting={submitting}
           onQuickPunch={step => void handleRecordStepNow(step)}
+          onRecordScheduled={step => void handleRecordScheduledStep(step)}
           onOpenManual={handleOpenStepModal}
         />
 
         <WorkTimelineCard
           steps={TRACKING_STEP_META}
           events={events}
+          scheduledTimes={scheduledTimes}
           nextStep={liveProgress.nextStep}
           timeFormat={timeFormat}
           disabled={submitting || locked}
           onRecordNow={step => void handleRecordStepNow(step)}
+          onRecordScheduled={step => void handleRecordScheduledStep(step)}
           onEdit={handleOpenStepModal}
           onClear={handleRequestClearStep}
         />

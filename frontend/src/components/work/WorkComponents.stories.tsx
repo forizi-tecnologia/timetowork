@@ -27,26 +27,65 @@ const TIMELINE_STEPS: TimelineStepMeta[] = [
 
 export const TimerAndTimeline: Story = {
   render: () => (
-    <div className="grid max-w-5xl gap-5 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <div className="grid max-w-6xl gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
       <LiveTimerCard
         workedMinutes={312}
         expectedDailyMinutes={480}
         progressPercent={65}
         phase="working_afternoon"
         nextStep="end"
+        scheduledTime="17:00"
+        timeFormat="24h"
         locked={false}
         submitting={false}
         onQuickPunch={() => undefined}
+        onRecordScheduled={() => undefined}
         onOpenManual={() => undefined}
       />
 
       <WorkTimelineCard
         steps={TIMELINE_STEPS}
         events={{ start: '08:00', lunch: '12:00', return: '13:00', end: null }}
+        scheduledTimes={{ start: '08:00', lunch: '12:00', return: '13:00', end: '17:00' }}
         nextStep="end"
         timeFormat="24h"
         disabled={false}
         onRecordNow={() => undefined}
+        onRecordScheduled={() => undefined}
+        onEdit={() => undefined}
+        onClear={() => undefined}
+      />
+    </div>
+  ),
+};
+
+export const TimelineScheduledStates: Story = {
+  render: () => (
+    <div className="grid max-w-6xl gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <LiveTimerCard
+        workedMinutes={240}
+        expectedDailyMinutes={480}
+        progressPercent={50}
+        phase="on_lunch"
+        nextStep="return"
+        scheduledTime="13:31"
+        timeFormat="24h"
+        locked={false}
+        submitting={false}
+        onQuickPunch={() => undefined}
+        onRecordScheduled={() => undefined}
+        onOpenManual={() => undefined}
+      />
+
+      <WorkTimelineCard
+        steps={TIMELINE_STEPS}
+        events={{ start: '08:00', lunch: '12:31', return: null, end: null }}
+        scheduledTimes={{ start: '08:00', lunch: '12:00', return: '13:31', end: '18:00' }}
+        nextStep="return"
+        timeFormat="24h"
+        disabled={false}
+        onRecordNow={() => undefined}
+        onRecordScheduled={() => undefined}
         onEdit={() => undefined}
         onClear={() => undefined}
       />
