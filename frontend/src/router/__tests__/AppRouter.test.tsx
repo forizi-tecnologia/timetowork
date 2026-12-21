@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HAS_LOGGED_IN_STORAGE_KEY } from '@/utils/authStorage';
 import { I18nProvider, LOCALE_STORAGE_KEY } from '@/contexts/I18nContext';
 import { LoadingProvider } from '@/contexts/LoadingContext';
 import { NotificationProvider } from '@/contexts/NotificationContext';
@@ -77,7 +78,10 @@ const ADMIN_USER: UserDto = {
   rules: 1,
 };
 
-function renderRoutes(initialEntry: string, authState: Partial<AuthContextValue>) {
+function renderRoutes(
+  initialEntry: string | { pathname: string; state?: unknown },
+  authState: Partial<AuthContextValue>,
+) {
   const authValue: AuthContextValue = {
     user: null,
     loading: false,
@@ -214,5 +218,17 @@ describe('AppRouter route guards', () => {
 
     renderRoutes('/', { loading: true, user: null });
     expect(screen.getAllByText('Checking session...').length).toBeGreaterThan(0);
+  });
+
+  it('should redirect returning unauthenticated users from / to /login unless showLanding is set', () => {
+    window.localStorage.setItem(HAS_LOGGED_IN_STORAGE_KEY, 'true');
+
+    renderRoutes('/', { loading: false, user: null });
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+
+    renderRoutes({ pathname: '/', state: { showLanding: true } }, { loading: false, user: null });
+    expect(
+      screen.getByRole('heading', { name: /Know your exact finish time/i }),
+    ).toBeInTheDocument();
   });
 });

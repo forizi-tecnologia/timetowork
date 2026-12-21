@@ -43,6 +43,7 @@ export function AuthLayout({ title, subtitle, children, footer }: AuthLayoutProp
       <header className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6">
         <Link
           to="/"
+          state={{ showLanding: true }}
           className="inline-flex items-center gap-2.5 rounded-lg text-sm font-medium text-slate-700 transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-slate-200 dark:hover:text-white"
         >
           <ArrowLeft className="h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden="true" />

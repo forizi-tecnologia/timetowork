@@ -225,6 +225,7 @@ describe('RegisterPage', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('google-signin-button')).toBeInTheDocument();
+      expect(gsiCallback).not.toBeNull();
     });
 
     expect(screen.getByText(/By continuing with Google, you agree to the/i)).toBeInTheDocument();

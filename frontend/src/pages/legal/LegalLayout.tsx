@@ -40,7 +40,7 @@ export function LegalLayout({ title, lastUpdated, backLabel, children }: LegalLa
       return;
     }
 
-    navigate('/');
+    navigate('/', { state: { showLanding: true } });
   }
 
   return (
@@ -55,6 +55,7 @@ export function LegalLayout({ title, lastUpdated, backLabel, children }: LegalLa
 
             <Link
               to="/"
+              state={{ showLanding: true }}
               className="hidden items-center gap-2 rounded-lg text-sm font-semibold text-slate-700 hover:text-slate-900 sm:inline-flex dark:text-slate-300 dark:hover:text-white"
             >
               <img
