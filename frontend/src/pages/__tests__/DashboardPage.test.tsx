@@ -1143,6 +1143,86 @@ describe('DashboardPage', () => {
     ).toHaveLength(2);
   });
 
+  it('should require confirmation when clearing Start would remove a morning snack break', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:00'),
+        snackBreaks: [
+          {
+            id: 'snack-morning',
+            workSessionId: 'session-1',
+            period: 'MORNING',
+            startTime: localHHMMToIso(TODAY, '10:00'),
+            endTime: localHHMMToIso(TODAY, '10:15'),
+          },
+        ],
+      }),
+    );
+    vi.mocked(sessionService.clearEventCascade).mockResolvedValue(makeSession());
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Clear Start' })).toBeEnabled();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Clear Start' }));
+
+    const confirmDialog = screen.getByRole('dialog');
+    expect(within(confirmDialog).getByText(/will also delete snack break entries/i)).toBeInTheDocument();
+    expect(sessionService.clearEventCascade).not.toHaveBeenCalled();
+
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Clear timers' }));
+
+    await waitFor(() => {
+      expect(sessionService.clearEventCascade).toHaveBeenCalledWith(TODAY, 'start');
+    });
+  });
+
+  it('should list linked time off and snack breaks when clearing Return cascades afternoon snacks', async () => {
+    const user = userEvent.setup();
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        startTime: localHHMMToIso(TODAY, '08:00'),
+        lunchTime: localHHMMToIso(TODAY, '12:00'),
+        returnTime: localHHMMToIso(TODAY, '13:00'),
+        snackBreaks: [
+          {
+            id: 'snack-afternoon',
+            workSessionId: 'session-1',
+            period: 'AFTERNOON',
+            startTime: localHHMMToIso(TODAY, '15:00'),
+            endTime: localHHMMToIso(TODAY, '15:25'),
+          },
+        ],
+        timeOffs: [
+          {
+            id: 'timeoff-snack',
+            workSessionId: 'session-1',
+            startTime: localHHMMToIso(TODAY, '15:15'),
+            endTime: localHHMMToIso(TODAY, '15:25'),
+            reason: 'Snack break over allowance',
+            snackBreakEntryId: 'snack-afternoon',
+          },
+        ],
+      }),
+    );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Clear Return' })).toBeEnabled();
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Clear Return' }));
+
+    const confirmDialog = screen.getByRole('dialog');
+    expect(
+      within(confirmDialog).getByText(/will also delete Time Off entries and snack break entries/i),
+    ).toBeInTheDocument();
+  });
+
   it('should explain that End must be cleared when Start is empty and End is already recorded', async () => {
     vi.mocked(scheduleService.getSchedule).mockResolvedValue({
       ...DEFAULT_SCHEDULE,

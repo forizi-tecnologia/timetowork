@@ -121,14 +121,54 @@ function computeIntervalMinutes(start: string, end: string): number | null {
   return endMin - startMin;
 }
 
+interface ClearCascadeScope {
+  subsequentEvents: WorkEventKey[];
+  clearsTimeOff: boolean;
+  clearsSnackBreaks: boolean;
+  cascades: boolean;
+}
+
+function getClearCascadeScope(
+  stepKey: WorkEventKey,
+  events: WorkDayEvents,
+  timeOffs: LocalTimeOffEntry[],
+  activeTimeOffStart: string | null,
+  snackBreaks: LocalSnackBreakEntry[],
+): ClearCascadeScope {
+  const affected = getEventsToClear(events, stepKey);
+  const subsequentEvents = affected.slice(1);
+  const clearsAll = stepKey === 'start';
+  const clearsAfternoon = stepKey === 'lunch' || stepKey === 'return';
+  const afternoonSnacks = clearsAfternoon
+    ? snackBreaks.filter(entry => entry.period === 'AFTERNOON')
+    : [];
+  const afternoonSnackIds = new Set(afternoonSnacks.map(entry => entry.id));
+  const clearsSnackBreaks = clearsAll ? snackBreaks.length > 0 : afternoonSnacks.length > 0;
+  const clearsTimeOff = clearsAll
+    ? timeOffs.length > 0 || activeTimeOffStart !== null
+    : clearsAfternoon &&
+      timeOffs.some(
+        entry =>
+          entry.snackBreakEntryId !== null &&
+          entry.snackBreakEntryId !== undefined &&
+          afternoonSnackIds.has(entry.snackBreakEntryId),
+      );
+  const cascades = subsequentEvents.length > 0 || clearsTimeOff || clearsSnackBreaks;
+
+  return { subsequentEvents, clearsTimeOff, clearsSnackBreaks, cascades };
+}
+
 function formatAffectedSteps(
   keys: WorkEventKey[],
   includeTimeOff: boolean,
+  includeSnackBreaks: boolean,
   dashboardDict: TranslationSchema['dashboard'],
 ): string {
   const labels = keys.map(key => dashboardDict.steps[key]);
 
   if (includeTimeOff) labels.push(dashboardDict.clearDialog.timeOffEntriesLabel);
+
+  if (includeSnackBreaks) labels.push(dashboardDict.clearDialog.snackBreakEntriesLabel);
 
   if (labels.length === 1) return labels[0];
 
@@ -504,16 +544,24 @@ export function DashboardPage() {
   const clearConfirmMessage = useMemo(() => {
     if (!pendingClearStep) return '';
 
-    const affected = getEventsToClear(events, pendingClearStep);
-    const subsequent = affected.slice(1);
-    const clearsTimeOff =
-      pendingClearStep === 'start' && (timeOffs.length > 0 || activeTimeOffStart !== null);
-    const cascadeList = formatAffectedSteps(subsequent, clearsTimeOff, t.dashboard);
+    const scope = getClearCascadeScope(
+      pendingClearStep,
+      events,
+      timeOffs,
+      activeTimeOffStart,
+      snackBreaks,
+    );
+    const cascadeList = formatAffectedSteps(
+      scope.subsequentEvents,
+      scope.clearsTimeOff,
+      scope.clearsSnackBreaks,
+      t.dashboard,
+    );
     return interpolate(t.dashboard.clearDialog.message, {
       step: t.dashboard.steps[pendingClearStep],
       cascade: cascadeList,
     });
-  }, [activeTimeOffStart, events, pendingClearStep, t.dashboard, timeOffs.length]);
+  }, [activeTimeOffStart, events, pendingClearStep, snackBreaks, t.dashboard, timeOffs]);
 
   async function recordStepAtTime(stepKey: WorkEventKey, timeHHMM: string): Promise<void> {
     if (submitting || locked) return;
@@ -646,12 +694,9 @@ export function DashboardPage() {
   function handleRequestClearStep(stepKey: WorkEventKey): void {
     if (locked) return;
 
-    const affected = getEventsToClear(events, stepKey);
-    const cascades =
-      affected.length > 1 ||
-      (stepKey === 'start' && (timeOffs.length > 0 || activeTimeOffStart !== null));
+    const scope = getClearCascadeScope(stepKey, events, timeOffs, activeTimeOffStart, snackBreaks);
 
-    if (cascades) {
+    if (scope.cascades) {
       setPendingClearStep(stepKey);
       return;
     }

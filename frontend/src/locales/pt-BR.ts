@@ -516,6 +516,7 @@ export const ptBR: TranslationSchema = {
       title: 'Limpar horário de {step}',
       message: 'Ao limpar {step}, você também apagará {cascade}. Deseja continuar?',
       timeOffEntriesLabel: 'os registros de ausência',
+      snackBreakEntriesLabel: 'os registros de lanche',
       andConnector: 'e',
     },
     notifications: {

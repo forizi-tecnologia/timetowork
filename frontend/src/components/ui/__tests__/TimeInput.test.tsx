@@ -126,4 +126,101 @@ describe('TimeInput', () => {
     expect(hourInput.value).toBe('');
     expect(handleChange).toHaveBeenLastCalledWith('');
   });
+
+  it('should emit empty string when clearing only the hour while keeping minutes visible', async () => {
+    const user = userEvent.setup();
+    const handleChange = vi.fn();
+
+    function ControlledTimeInput() {
+      const [value, setValue] = useState('08:30');
+
+      return (
+        <TimeInput
+          label="Start time"
+          timeFormat="24h"
+          value={value}
+          onChange={next => {
+            handleChange(next);
+            setValue(next);
+          }}
+        />
+      );
+    }
+
+    render(<ControlledTimeInput />);
+
+    const hourInput = screen.getByLabelText(/^Start time/, { selector: 'input' }) as HTMLInputElement;
+    const minuteInput = screen.getByLabelText('Minutes (Start time)') as HTMLInputElement;
+
+    await user.click(hourInput);
+    await user.keyboard('{Backspace}');
+
+    expect(hourInput.value).toBe('');
+    expect(minuteInput.value).toBe('30');
+    expect(handleChange).toHaveBeenLastCalledWith('');
+  });
+
+  it('should split 3-digit pasted input like 930 into 09:30 instead of clamping to 23:30', async () => {
+    const user = userEvent.setup();
+    const handleChange = vi.fn();
+
+    render(
+      <div>
+        <TimeInput label="Start time" timeFormat="24h" value="" onChange={handleChange} />
+        <button type="button">Outside</button>
+      </div>,
+    );
+
+    const hourInput = screen.getByLabelText(/^Start time/, { selector: 'input' }) as HTMLInputElement;
+    const minuteInput = screen.getByLabelText('Minutes (Start time)') as HTMLInputElement;
+
+    await user.click(hourInput);
+    await user.paste('930');
+    await user.click(screen.getByRole('button', { name: 'Outside' }));
+
+    expect(hourInput.value).toBe('09');
+    expect(minuteInput.value).toBe('30');
+    expect(handleChange).toHaveBeenLastCalledWith('09:30');
+  });
+
+  it('should convert 13 to 01 PM in 12h mode on blur instead of clamping to 12 AM', async () => {
+    const user = userEvent.setup();
+    const handleChange = vi.fn();
+
+    render(
+      <div>
+        <TimeInput label="Return time" timeFormat="12h" value="05:45" onChange={handleChange} />
+        <button type="button">Outside</button>
+      </div>,
+    );
+
+    const hourInput = screen.getByLabelText(/^Return time/, { selector: 'input' }) as HTMLInputElement;
+
+    await user.click(hourInput);
+    await user.keyboard('13');
+    await user.click(screen.getByRole('button', { name: 'Outside' }));
+
+    expect(hourInput.value).toBe('01');
+    expect(handleChange).toHaveBeenLastCalledWith('13:45');
+  });
+
+  it('should clear invalid out-of-range hour like 99 on blur instead of inventing 23', async () => {
+    const user = userEvent.setup();
+    const handleChange = vi.fn();
+
+    render(
+      <div>
+        <TimeInput label="Start time" timeFormat="24h" value="08:30" onChange={handleChange} />
+        <button type="button">Outside</button>
+      </div>,
+    );
+
+    const hourInput = screen.getByLabelText(/^Start time/, { selector: 'input' }) as HTMLInputElement;
+
+    await user.click(hourInput);
+    await user.keyboard('99');
+    await user.click(screen.getByRole('button', { name: 'Outside' }));
+
+    expect(handleChange).toHaveBeenLastCalledWith('');
+  });
 });
