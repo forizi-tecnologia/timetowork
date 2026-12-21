@@ -316,7 +316,12 @@ describe('DashboardPage', () => {
       expect(sessionService.getBalance).toHaveBeenCalledWith(prevMonth);
     });
 
-    expect(screen.getByRole('button', { name: 'Record Start now' })).toBeDisabled();
+    const lockedButtons = screen.getAllByRole('button', {
+      name: 'This date is read-only. Unlock it to record entries.',
+    });
+    expect(lockedButtons).toHaveLength(9);
+    for (const button of lockedButtons)
+      expect(button).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Edit Start manually' })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: 'Unlock day for editing' }));
@@ -972,15 +977,22 @@ describe('DashboardPage', () => {
     ).toBeEnabled();
 
     expect(
-      within(timelineCard).getByRole('button', { name: 'Record Start before recording Lunch.' }),
-    ).toBeDisabled();
+      within(timelineCard).getAllByRole('button', { name: 'Record Start before recording Lunch.' }),
+    ).toHaveLength(2);
+    for (const button of within(timelineCard).getAllByRole('button', { name: 'Record Start before recording Lunch.' }))
+      expect(button).toBeDisabled();
+
     expect(
-      within(timelineCard).getByRole('button', { name: 'Record Start before recording Return.' }),
-    ).toBeDisabled();
+      within(timelineCard).getAllByRole('button', { name: 'Record Start before recording Return.' }),
+    ).toHaveLength(2);
+    for (const button of within(timelineCard).getAllByRole('button', { name: 'Record Start before recording Return.' }))
+      expect(button).toBeDisabled();
+
     expect(
-      within(timelineCard).getByRole('button', { name: 'Record Start before recording End.' }),
-    ).toBeDisabled();
-    expect(within(timelineCard).getByRole('button', { name: 'Record Return now' })).toBeDisabled();
+      within(timelineCard).getAllByRole('button', { name: 'Record Start before recording End.' }),
+    ).toHaveLength(2);
+    for (const button of within(timelineCard).getAllByRole('button', { name: 'Record Start before recording End.' }))
+      expect(button).toBeDisabled();
 
     await user.click(
       within(timelineCard).getByRole('button', { name: 'Record scheduled Start (08:00)' }),
@@ -1004,8 +1016,10 @@ describe('DashboardPage', () => {
       within(timelineCard).getByRole('button', { name: 'Record scheduled Lunch (12:00)' }),
     ).toBeEnabled();
     expect(
-      within(timelineCard).getByRole('button', { name: 'Record Lunch before recording Return.' }),
-    ).toBeDisabled();
+      within(timelineCard).getAllByRole('button', { name: 'Record Lunch before recording Return.' }),
+    ).toHaveLength(2);
+    for (const button of within(timelineCard).getAllByRole('button', { name: 'Record Lunch before recording Return.' }))
+      expect(button).toBeDisabled();
 
     await user.click(
       within(timerCard).getByRole('button', { name: 'Record scheduled Lunch (12:00)' }),
@@ -1127,5 +1141,103 @@ describe('DashboardPage', () => {
     expect(
       screen.getAllByRole('button', { name: 'Record scheduled Start (08:00)' }),
     ).toHaveLength(2);
+  });
+
+  it('should explain that End must be cleared when Start is empty and End is already recorded', async () => {
+    vi.mocked(scheduleService.getSchedule).mockResolvedValue({
+      ...DEFAULT_SCHEDULE,
+      expectedStartTime: '08:00',
+      expectedEndTime: '17:00',
+    });
+    vi.mocked(sessionService.getByDate).mockResolvedValue(
+      makeSession({
+        endTime: localHHMMToIso(TODAY, '17:00'),
+      }),
+    );
+
+    renderDashboard();
+
+    await waitFor(() => {
+      const clearEndButtons = screen.getAllByRole('button', {
+        name: 'Clear End before recording Start.',
+      });
+      expect(clearEndButtons).toHaveLength(2);
+
+      for (const button of clearEndButtons)
+        expect(button).toBeDisabled();
+    });
+
+    expect(
+      screen.queryByRole('button', { name: 'Record  before recording Start.' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('should show read-only tooltips on locked dates and saving tooltips while submitting', async () => {
+    const user = userEvent.setup();
+    vi.mocked(scheduleService.getSchedule).mockResolvedValue({
+      ...DEFAULT_SCHEDULE,
+      expectedStartTime: '08:00',
+    });
+    vi.mocked(sessionService.getByDate).mockResolvedValue(makeSession());
+    localStorage.setItem('ttw_selected_work_date', '2026-10-15');
+
+    try {
+      renderDashboard();
+
+      await waitFor(() => {
+        const lockedButtons = screen.getAllByRole('button', {
+          name: 'This date is read-only. Unlock it to record entries.',
+        });
+        expect(lockedButtons).toHaveLength(9);
+
+        for (const button of lockedButtons)
+          expect(button).toBeDisabled();
+      });
+
+      let resolveSave: ((value: WorkSessionDto) => void) | undefined;
+      vi.mocked(sessionService.upsertByDate).mockImplementation(
+        () =>
+          new Promise<WorkSessionDto>(resolve => {
+            resolveSave = resolve;
+          }),
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Unlock day for editing' }));
+
+      await waitFor(() => {
+        expect(
+          screen.getAllByRole('button', { name: 'Record scheduled Start (08:00)' }),
+        ).toHaveLength(2);
+      });
+
+      const timerCard = screen.getByText('Live Timer & Quick Punch').closest('div')?.parentElement as HTMLElement;
+      await user.click(
+        within(timerCard).getByRole('button', { name: 'Record scheduled Start (08:00)' }),
+      );
+
+      await waitFor(() => {
+        const savingButtons = screen.getAllByRole('button', { name: 'Saving time entry...' });
+        expect(savingButtons).toHaveLength(9);
+
+        for (const button of savingButtons)
+          expect(button).toBeDisabled();
+      });
+
+      const primaryPunch = within(timerCard).getByRole('button', { name: /Record Start/ });
+      expect(primaryPunch).toHaveAttribute('aria-busy', 'true');
+      expect(primaryPunch.querySelector('svg.lucide-play')).not.toBeInTheDocument();
+
+      resolveSave?.(makeSession({ startTime: localHHMMToIso('2026-10-15', '08:00') }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', {
+            name: 'Start is already recorded. Clear it to use the scheduled time again.',
+          }),
+        ).toBeDisabled();
+      });
+    } finally {
+      localStorage.removeItem('ttw_selected_work_date');
+    }
   });
 });

@@ -1273,6 +1273,8 @@ export function DashboardPage() {
           nextStep={liveProgress.nextStep}
           timeFormat={timeFormat}
           disabled={submitting || locked}
+          locked={locked}
+          submitting={submitting}
           onRecordNow={step => void handleRecordStepNow(step)}
           onRecordScheduled={step => void handleRecordScheduledStep(step)}
           onEdit={handleOpenStepModal}
