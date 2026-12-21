@@ -106,6 +106,48 @@ export async function findUserByEmail(email: string): Promise<E2eUserRecord | nu
   };
 }
 
+export interface E2eWorkSessionRecord {
+  id: string;
+  userId: string;
+  workDate: string;
+  startTime: Date | null;
+  lunchTime: Date | null;
+  returnTime: Date | null;
+  endTime: Date | null;
+  autoEnded: boolean;
+}
+
+export async function findWorkSessionsByUserEmail(email: string): Promise<E2eWorkSessionRecord[]> {
+  const normalizedEmail = email.trim().toLowerCase();
+  const result = await getPool().query<{
+    id: string;
+    userId: string;
+    workDate: string;
+    startTime: Date | null;
+    lunchTime: Date | null;
+    returnTime: Date | null;
+    endTime: Date | null;
+    autoEnded: boolean;
+  }>(
+    `SELECT
+      ws.id,
+      ws."userId",
+      ws."workDate"::text AS "workDate",
+      ws."startTime",
+      ws."lunchTime",
+      ws."returnTime",
+      ws."endTime",
+      ws."autoEnded"
+    FROM "WorkSession" ws
+    INNER JOIN "User" u ON u.id = ws."userId"
+    WHERE u.email = $1
+    ORDER BY ws."workDate" DESC`,
+    [normalizedEmail],
+  );
+
+  return result.rows;
+}
+
 export async function deleteUserByEmail(email: string): Promise<void> {
   assertSafeE2eDatabase(e2eEnv.dbUrl);
   const normalizedEmail = email.trim().toLowerCase();
