@@ -1,92 +1,41 @@
 # TimeToWork
 
-Personal working-hours tracking application (multi-user ready with strict `userId` data isolation). Helps users register daily work events (`Start`, `Lunch`, `Return`, `End`) and additional time off, validate chronological rules, calculate expected finishing time based on configured schedules, and generate daily work reports.
+Personal working-hours tracking web/PWA app (multi-user ready with strict `userId` isolation). Users log daily events (`Start`, `Lunch`, `Return`, `End`), snack breaks, and time off, configure continuous/split schedules, and track expected finishing time and reports.
 
-## Tech Stack
+## Stack
 
-- **Frontend**: React 19 + TypeScript + Vite + Tailwind CSS + React Router + Axios + PWA (`vite-plugin-pwa`) + Vitest
-- **Backend**: Node.js 26.x + Express + TypeScript + Prisma ORM + PostgreSQL 17 + Jest
-- **Infrastructure**: Docker + Docker Compose (local dev & VPS deployment)
+- **Frontend**: React 19 + TypeScript + Vite + Tailwind CSS + React Router + Axios + PWA + Vitest (`frontend/`)
+- **Backend**: Node.js 26.x + Express + TypeScript + Prisma ORM + PostgreSQL 17 + Jest (`backend/`)
+- **Infra**: Docker + Docker Compose (`docker-compose.yml`)
 
-## Monorepo Structure
+## Local Environments
 
-```
-/
-├── frontend/          React 19 SPA (PWA)
-├── backend/           Node.js 26 + Express + Prisma API + tests
-├── docker-compose.yml Local & production container orchestration
-├── AGENTS.md          Main AI navigation index
-└── .agents/           Project-specific AI agents, rules, ecosystem flows, skills, hooks
-```
+- Frontend dev: `http://localhost:5173`
+- Backend API: `http://localhost:4000` (`GET /api/health`)
+- PostgreSQL 17: `localhost:5432`, db `timetowork` (Docker container `timetowork-db`)
 
-## Core Domain Entities
+## Commands
 
-- **User**: Authenticated user account (`id`, `email`, `passwordHash`, `name`). All domain queries isolate by `userId`.
-- **Session**: Server-backed session record (`tokenHash`, `expiresAt`, `userId`) for secure session management and revocation.
-- **WorkSchedule**: User's expected schedule (`timezone`, `scheduleType` `CONTINUOUS`/`SPLIT`, `workingDays`, expected start/lunch/end times, `expectedDailyMinutes`, `minLunchMinutes` defaulting to `60`).
-- **WorkSession**: Daily tracking record (`userId`, `workDate`, `startTime`, `lunchTime`, `returnTime`, `endTime`, `notes`). Supports partially completed workdays.
-- **TimeOffEntry**: Additional interruption during a `WorkSession` (`workSessionId`, `userId`, `startTime`, `endTime`, `reason`).
+```bash
+# backend
+pnpm --dir backend run build
+pnpm --dir backend test
 
-## Backend Architecture (`backend/src/`)
-
-```
-src/
-├── modules/
-│   ├── health/        Health check endpoint (`GET /api/health`)
-│   ├── auth/          (Planned) Email/password auth, hashing, sessions, guards
-│   ├── schedules/     (Planned) WorkSchedule CRUD & validation
-│   ├── sessions/      (Planned) WorkSession one-click/manual tracking & business rules
-│   ├── time-off/      (Planned) TimeOffEntry CRUD & overlap validation
-│   └── reports/       (Planned) Daily & period working-time reports
-├── shared/
-│   ├── config/        Environment parsing & app configuration
-│   ├── database/      Prisma client lifecycle
-│   ├── errors/        AppError hierarchy (`ValidationError`, `NotFoundError`, `UnauthorizedError`, `ConflictError`)
-│   ├── middleware/    Error handler, async wrapper, auth/rate-limit middlewares
-│   └── utils/         Pure domain helpers (time math, formatting)
-├── app.ts             Express application factory (testable without listening)
-└── server.ts          HTTP server entrypoint & graceful shutdown
+# frontend
+pnpm --dir frontend run lint
+pnpm --dir frontend run build
+pnpm --dir frontend test
 ```
 
-Layers: `Router -> Controller -> Service -> Repository -> Prisma (PostgreSQL)` (never skip layers).
+## Git
 
-## Frontend Architecture (`frontend/src/`)
+- Branches: `main` (production), `TTW*`, `feature/*`, `fix/*`, `chore/*`. PR description in English.
+- `gh`: `gh auth switch --user forizi-tecnologia` with explicit `--repo forizi-tecnologia/timetowork`.
+- Never run `git commit`/`push` without explicit request (except `/pipeline`).
 
-```
-src/
-├── components/
-│   ├── ui/            Reusable UI component library (Button, Input, Select, Card, Modal, ConfirmDialog, LoadingSpinner, LoadingOverlay, NotificationContainer)
-│   └── layout/        Application shell (AppShell, navigation, responsive header)
-├── contexts/          Global UI contexts (LoadingContext, NotificationContext, AuthContext)
-├── hooks/             Reusable React hooks
-├── pages/             Route-level views (DashboardPage, SchedulePage, ReportsPage, etc.)
-├── router/            React Router configuration & protected route guards
-├── services/          Axios API client & HTTP-only service modules
-├── types/             Shared TypeScript interfaces and domain DTO types
-└── utils/             Pure formatting and time calculation helpers
-```
+## AI Harness Navigation (`.agents/`)
 
-Layers: `Page/Component -> Hook/Context -> Service -> Axios API`.
-
-## Local Development Environments
-
-- **Frontend dev**: `http://localhost:5173`
-- **Backend API**: `http://localhost:4000` (`GET /api/health`)
-- **PostgreSQL 17**: `localhost:5432`, database `timetowork`
-
-## Core Conventions
-
-- Code, identifiers, types, comments (minimal — prefer self-documenting names), and tests in **English**.
-- Strict TypeScript (`strict: true`, no `any`).
-- Explicit DTOs/serializers in backend services — never return raw Prisma entities containing sensitive fields (such as `passwordHash`).
-- Entity-specific feedback messages (`"Work schedule saved."`, `"Time entry saved."`) — never generic messages (`"Saved successfully."`).
-- Never commit `.env` or secrets. AI agents never run `git commit` or `git push` unless explicitly instructed by the user.
-
-## AI Infrastructure Navigation (`.agents/`)
-
-- Centralized plugins (`forizi-core`, `stack-node-react` via `~/.ai-framework`): `.agents/plugins.json`
-- Pipeline & guard contract: `.agents/harness.json`
-- Primary agent: **`fullstack-dev`** (`agy --agent fullstack-dev` / `/agents`), orchestrating `frontend-dev`, `backend-dev`, `dba`, `security-reviewer`, and `qa-engineer`.
-- Ecosystem map & flow index: `.agents/rules/timetowork-ecosystem.md`
-- Project rules & UI standards: `.agents/rules/project-overrides.md`, `.agents/rules/ui-components.md`
-- Skills: `/pipeline`, `/code-review`, `/harness-guardian`, `/aprender`, `testing-node-react`, `testing-e2e-playwright`, `qa-edge-cases`
+- **Centralized plugins (`forizi-core`, `stack-node-react`)**: `.agents/plugins.json`
+- **Pipeline & guard contract**: `.agents/harness.json`
+- **Ecosystem map & flow index**: `.agents/rules/timetowork-ecosystem.md` -> `.agents/ecosystem/flow-*.md`
+- **Project & UI overrides (win over plugins)**: `.agents/rules/project-overrides.md`, `.agents/rules/ui-components.md`
