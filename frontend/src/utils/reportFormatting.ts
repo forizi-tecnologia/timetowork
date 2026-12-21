@@ -18,6 +18,20 @@ export interface FormattedWorkDate {
 }
 
 const MONTHS_PER_YEAR = 12;
+const MS_PER_MINUTE = 60_000;
+const ISO_TIMESTAMP_PATTERN =
+  /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,6})?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/;
+
+export function diffEpochMinutesFromIso(startIso: string, endIso: string): number {
+  if (!ISO_TIMESTAMP_PATTERN.test(startIso) || !ISO_TIMESTAMP_PATTERN.test(endIso)) return 0;
+
+  const startMs = Date.parse(startIso);
+  const endMs = Date.parse(endIso);
+
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return 0;
+
+  return Math.max(0, Math.floor(endMs / MS_PER_MINUTE) - Math.floor(startMs / MS_PER_MINUTE));
+}
 
 export function getCurrentYearMonth(date: Date = new Date()): string {
   const year = date.getFullYear();
