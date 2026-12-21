@@ -25,6 +25,10 @@ pnpm --dir backend test
 pnpm --dir frontend run lint
 pnpm --dir frontend run build
 pnpm --dir frontend test
+
+# e2e (local only, isolated timetowork_e2e DB)
+pnpm --dir e2e test
+pnpm --dir e2e run test:ui
 ```
 
 ## Git

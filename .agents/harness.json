@@ -20,7 +20,7 @@
     "frontendBuild": "pnpm --dir frontend run build",
     "frontendLint": "pnpm --dir frontend run lint",
     "frontendTest": "pnpm --dir frontend test",
-    "e2eTest": null
+    "e2eTest": "pnpm --dir e2e test"
   },
   "ecosystem": {
     "indexFile": ".agents/rules/timetowork-ecosystem.md",

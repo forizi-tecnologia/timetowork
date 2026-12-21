@@ -48,4 +48,7 @@ export const env = {
   appBaseUrl: process.env.APP_BASE_URL ?? 'http://localhost:5173',
   sessionTtlDays: parsePositiveInt(process.env.SESSION_TTL_DAYS, DEFAULT_SESSION_TTL_DAYS),
   googleClientId: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
+  disableRateLimit:
+    (process.env.NODE_ENV ?? 'development') !== 'production' &&
+    process.env.DISABLE_RATE_LIMIT === 'true',
 };

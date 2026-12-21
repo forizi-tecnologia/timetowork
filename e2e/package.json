@@ -1,0 +1,23 @@
+{
+  "name": "timetowork-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:list": "playwright test --reporter=list",
+    "test:ui": "playwright test --ui",
+    "test:headed": "playwright test --headed",
+    "test:auth": "playwright test specs/auth.spec.ts",
+    "db:reset": "node scripts/reset-db.mjs",
+    "install:browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1",
+    "@types/node": "^22.14.0",
+    "@types/pg": "^8.11.13",
+    "dotenv": "^16.5.0",
+    "pg": "^8.15.0",
+    "typescript": "^5.8.3"
+  }
+}

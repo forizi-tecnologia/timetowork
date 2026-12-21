@@ -86,10 +86,13 @@ export function createApp(deps: AppDependencies = {}): Express {
     deps.transactionManager ??
     (hasMockedRepositories ? new PassthroughTransactionManager() : new PrismaTransactionManager());
 
+  const resolvedRateLimitOptions: AuthRateLimitOptions | undefined =
+    deps.rateLimitOptions ?? (env.disableRateLimit ? { disabled: true } : undefined);
+
   const apiRateLimiter = createAuthRateLimiter({
     windowMs: 60_000,
     limit: 120,
-    ...deps.rateLimitOptions,
+    ...resolvedRateLimitOptions,
   });
 
   app.use('/api/health', createHealthRouter(deps.healthRepository));
@@ -102,7 +105,7 @@ export function createApp(deps: AppDependencies = {}): Express {
       auditLogRepository: deps.auditLogRepository,
       transactionManager,
       requireAuth,
-      rateLimitOptions: deps.rateLimitOptions,
+      rateLimitOptions: resolvedRateLimitOptions,
     }),
   );
 
