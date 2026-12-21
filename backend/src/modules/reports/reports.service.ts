@@ -133,6 +133,8 @@ export class ReportsService {
     let netMinutes = 0;
 
     for (const day of days) {
+      if (!day.completed) continue;
+
       if (day.morningMinutes !== null)
         totalMorningMinutes += day.morningMinutes;
 
@@ -143,9 +145,6 @@ export class ReportsService {
         totalAfternoonMinutes += day.afternoonMinutes;
 
       totalTimeOffMinutes += day.timeOffMinutes;
-
-      if (!day.completed) continue;
-
       completedDays += 1;
       totalWorkedMinutes += day.workedMinutes ?? 0;
       totalExpectedMinutes += day.expectedMinutes;

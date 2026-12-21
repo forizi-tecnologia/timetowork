@@ -3,6 +3,7 @@ import { interpolate, type TranslationSchema } from '@/locales';
 import type { SupportedLocale } from '@/types/auth';
 import type { MonthlyReportDayDto, MonthlyReportDto, TimeOffEntryDto } from '@/types/work';
 import {
+  diffEpochMinutesFromIso,
   formatDayBalance,
   formatMonthTitle,
   formatOptionalDuration,
@@ -12,7 +13,7 @@ import {
   ZERO_DURATION_DISPLAY,
   type BalanceTone,
 } from './reportFormatting';
-import { formatDisplayTime, formatDuration, isoToLocalHHMM, toMinutes } from './timeTracking';
+import { formatDisplayTime, formatDuration, isoToLocalHHMM } from './timeTracking';
 
 export interface HtmlReportOptions {
   locale: SupportedLocale;
@@ -106,10 +107,7 @@ function formatTimeOffEntry(
 ): EmbeddedTimeOffItem {
   const startHHMM = isoToLocalHHMM(entry.startTime);
   const endHHMM = isoToLocalHHMM(entry.endTime);
-  const startMin = startHHMM ? toMinutes(startHHMM) : -1;
-  const endMin = endHHMM ? toMinutes(endHHMM) : -1;
-  const durationMinutes =
-    startMin !== -1 && endMin !== -1 && endMin > startMin ? endMin - startMin : 0;
+  const durationMinutes = diffEpochMinutesFromIso(entry.startTime, entry.endTime);
 
   return {
     startDisplay: formatDisplayTime(startHHMM, timeFormat),
@@ -683,9 +681,9 @@ function buildReportScript(): string {
       btn.addEventListener('click', function () {
         state.filter = btn.getAttribute('data-filter') || 'all';
         for (let j = 0; j < filterBtns.length; j++) {
-          const isActive = filterBtns[j] === btn;
-          filterBtns[j].classList.toggle('active', isActive);
-          filterBtns[j].setAttribute('aria-pressed', isActive ? 'true' : 'false');
+          const active = filterBtns[j] === btn;
+          filterBtns[j].classList.toggle('active', active);
+          filterBtns[j].setAttribute('aria-pressed', active ? 'true' : 'false');
         }
         render();
       });

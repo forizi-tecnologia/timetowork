@@ -18,6 +18,16 @@ export interface FormattedWorkDate {
 }
 
 const MONTHS_PER_YEAR = 12;
+const MS_PER_MINUTE = 60_000;
+
+export function diffEpochMinutesFromIso(startIso: string, endIso: string): number {
+  const startMs = Date.parse(startIso);
+  const endMs = Date.parse(endIso);
+
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return 0;
+
+  return Math.max(0, Math.floor(endMs / MS_PER_MINUTE) - Math.floor(startMs / MS_PER_MINUTE));
+}
 
 export function getCurrentYearMonth(date: Date = new Date()): string {
   const year = date.getFullYear();

@@ -201,6 +201,8 @@ describe('ReportsPage', () => {
     const table = screen.getByRole('table');
     expect(within(table).getByText('Incomplete')).toBeInTheDocument();
     expect(within(table).getByText('Totals')).toBeInTheDocument();
+    expect(screen.getAllByText('Totals')).toHaveLength(2);
+    expect(screen.getAllByText('4h 15m').length).toBeGreaterThanOrEqual(2);
 
     expect(screen.queryByText('Release prep')).not.toBeInTheDocument();
 

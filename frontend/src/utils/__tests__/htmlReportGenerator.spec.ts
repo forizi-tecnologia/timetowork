@@ -234,4 +234,26 @@ describe('htmlReportGenerator', () => {
 
     vi.unstubAllGlobals();
   });
+
+  it('should compute cross-midnight time off duration using epoch minutes', () => {
+    const report = makeSampleReport();
+    report.days[0].timeOffs = [
+      {
+        id: 'to-midnight',
+        workSessionId: 'ws-1',
+        startTime: '2026-12-02T23:45:00.000Z',
+        endTime: '2026-12-03T00:15:00.000Z',
+        reason: 'Late support',
+      },
+    ];
+
+    const html = generateMonthlyHtmlReport(report, {
+      locale: 'en-US',
+      timeFormat: '24h',
+      userName: 'Dev User',
+      labels: enUS.reports,
+    });
+
+    expect(html).toContain('"durationDisplay":"30m"');
+  });
 });
