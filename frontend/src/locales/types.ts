@@ -364,6 +364,10 @@ export interface TranslationSchema {
     };
     card: {
       recordNowAria: string;
+      recordScheduledAria: string;
+      scheduledAlreadyRecorded: string;
+      scheduledUnavailable: string;
+      stepOrderRequired: string;
       editManuallyAria: string;
       clearAria: string;
     };

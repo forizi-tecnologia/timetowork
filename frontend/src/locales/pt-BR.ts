@@ -495,6 +495,10 @@ export const ptBR: TranslationSchema = {
     },
     card: {
       recordNowAria: 'Registrar {step} agora',
+      recordScheduledAria: 'Registrar {step} previsto ({time})',
+      scheduledAlreadyRecorded: '{step} já foi registrado. Exclua para usar o horário previsto novamente.',
+      scheduledUnavailable: 'Horário previsto indisponível para {step}.',
+      stepOrderRequired: 'Registre {previous} antes de registrar {step}.',
       editManuallyAria: 'Editar {step} manualmente',
       clearAria: 'Limpar {step}',
     },

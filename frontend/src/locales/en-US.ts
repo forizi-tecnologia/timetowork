@@ -495,6 +495,10 @@ export const enUS: TranslationSchema = {
     },
     card: {
       recordNowAria: 'Record {step} now',
+      recordScheduledAria: 'Record scheduled {step} ({time})',
+      scheduledAlreadyRecorded: '{step} is already recorded. Clear it to use the scheduled time again.',
+      scheduledUnavailable: 'Scheduled time unavailable for {step}.',
+      stepOrderRequired: 'Record {previous} before recording {step}.',
       editManuallyAria: 'Edit {step} manually',
       clearAria: 'Clear {step}',
     },

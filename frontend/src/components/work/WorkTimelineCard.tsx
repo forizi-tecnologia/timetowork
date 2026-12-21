@@ -1,9 +1,14 @@
-import { CheckCircle2, Clock, Pencil, Play, Trash2, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CheckCircle2, Clock, Pencil, Play, Trash2, type LucideIcon } from 'lucide-react';
 import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui';
 import { useI18n } from '@/hooks/useI18n';
 import type { TimeFormat } from '@/hooks/usePreferences';
 import { interpolate } from '@/locales';
-import { formatDisplayTime, type WorkDayEvents, type WorkEventKey } from '@/utils/timeTracking';
+import {
+  formatDisplayTime,
+  getPreviousWorkEvent,
+  type WorkDayEvents,
+  type WorkEventKey,
+} from '@/utils/timeTracking';
 
 export interface TimelineStepMeta {
   key: WorkEventKey;
@@ -13,10 +18,12 @@ export interface TimelineStepMeta {
 export interface WorkTimelineCardProps {
   steps: readonly TimelineStepMeta[];
   events: WorkDayEvents;
+  scheduledTimes: Record<WorkEventKey, string | null>;
   nextStep: WorkEventKey | null;
   timeFormat: TimeFormat;
   disabled: boolean;
   onRecordNow: (step: WorkEventKey) => void;
+  onRecordScheduled: (step: WorkEventKey) => void;
   onEdit: (step: WorkEventKey) => void;
   onClear: (step: WorkEventKey) => void;
 }
@@ -24,10 +31,12 @@ export interface WorkTimelineCardProps {
 export function WorkTimelineCard({
   steps,
   events,
+  scheduledTimes,
   nextStep,
   timeFormat,
   disabled,
   onRecordNow,
+  onRecordScheduled,
   onEdit,
   onClear,
 }: WorkTimelineCardProps) {
@@ -61,9 +70,33 @@ export function WorkTimelineCard({
               const recordedValue = events[step.key];
               const recorded = recordedValue !== null;
               const current = !recorded && nextStep === step.key;
+              const outOfOrder = !recorded && !current;
+              const requiredStep = nextStep ?? getPreviousWorkEvent(step.key);
+              const requiredStepLabel = requiredStep ? t.dashboard.steps[requiredStep] : '';
               const label = t.dashboard.steps[step.key];
               const formattedTime = formatDisplayTime(recordedValue, timeFormat);
+              const scheduledTime = scheduledTimes[step.key];
+              const formattedScheduledTime = scheduledTime
+                ? formatDisplayTime(scheduledTime, timeFormat)
+                : null;
               const recordNowLabel = interpolate(t.dashboard.card.recordNowAria, { step: label });
+              const outOfOrderTooltip = interpolate(t.dashboard.card.stepOrderRequired, {
+                previous: requiredStepLabel,
+                step: label,
+              });
+              const recordNowTooltip = outOfOrder ? outOfOrderTooltip : recordNowLabel;
+              const scheduledTooltip = recorded
+                ? interpolate(t.dashboard.card.scheduledAlreadyRecorded, { step: label })
+                : outOfOrder
+                  ? outOfOrderTooltip
+                  : formattedScheduledTime
+                    ? interpolate(t.dashboard.card.recordScheduledAria, {
+                        step: label,
+                        time: formattedScheduledTime,
+                      })
+                    : interpolate(t.dashboard.card.scheduledUnavailable, { step: label });
+              const scheduledDisabled =
+                disabled || recorded || outOfOrder || !formattedScheduledTime;
               const editManuallyLabel = interpolate(t.dashboard.card.editManuallyAria, {
                 step: label,
               });
@@ -91,79 +124,101 @@ export function WorkTimelineCard({
                   </div>
 
                   <div
-                    className={`flex w-full flex-col justify-between rounded-xl border p-3 ${stepCardClass}`}
+                    className={`flex w-full flex-col justify-between rounded-xl border px-3 pt-3.5 pb-2.5 ${stepCardClass}`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex min-w-0 items-center gap-1.5">
-                        <Icon
-                          className="h-3.5 w-3.5 shrink-0 text-sky-600 sm:hidden dark:text-sky-400"
-                          aria-hidden="true"
-                        />
-                        <span className="truncate text-xs font-semibold text-slate-700 dark:text-slate-200">
-                          {label}
-                        </span>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-0.5">
-                        {!recorded && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            disabled={disabled}
-                            onClick={() => onRecordNow(step.key)}
-                            aria-label={recordNowLabel}
-                            title={recordNowLabel}
-                          >
-                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          disabled={disabled}
-                          onClick={() => onEdit(step.key)}
-                          aria-label={editManuallyLabel}
-                          title={editManuallyLabel}
-                        >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                        </Button>
-                        {recorded && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            disabled={disabled}
-                            onClick={() => onClear(step.key)}
-                            aria-label={clearLabel}
-                            title={clearLabel}
-                          >
-                            <Trash2
-                              className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400"
-                              aria-hidden="true"
-                            />
-                          </Button>
-                        )}
-                      </div>
+                    <div className="flex items-center justify-center gap-1.5">
+                      <Icon
+                        className="h-3.5 w-3.5 shrink-0 text-sky-600 sm:hidden dark:text-sky-400"
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                        {label}
+                      </span>
                     </div>
 
-                    <p className="mt-2.5 text-center text-xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
+                    <p className="mt-2 text-center text-xl font-bold tabular-nums tracking-tight text-slate-900 dark:text-slate-100">
                       {formattedTime}
                     </p>
 
-                    <div className="mt-2.5 flex items-center justify-center gap-1 text-[11px] font-medium">
+                    <div className="mt-2 flex items-center justify-center gap-1 text-[11px] font-medium">
                       {recorded ? (
                         <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
-                          <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                          <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span>{t.dashboard.timeline.statusRecorded}</span>
                         </span>
                       ) : current ? (
                         <span className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-300">
-                          <Clock className="h-3 w-3" aria-hidden="true" />
+                          <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
                           <span>{interpolate(t.dashboard.timeline.statusNext, { step: label })}</span>
                         </span>
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500">
                           {t.dashboard.timeline.statusPending}
                         </span>
+                      )}
+                    </div>
+
+                    <div className="mt-3 flex items-center justify-center gap-1 border-t border-slate-200/70 pt-2 dark:border-slate-800/80">
+                      {!recorded && (
+                        <span className="inline-flex" title={recordNowTooltip}>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            disabled={disabled || outOfOrder}
+                            onClick={() => onRecordNow(step.key)}
+                            aria-label={recordNowLabel}
+                          >
+                            <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </span>
+                      )}
+                      <span className="inline-flex" title={scheduledTooltip}>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          disabled={scheduledDisabled}
+                          onClick={() => onRecordScheduled(step.key)}
+                          aria-label={scheduledTooltip}
+                          className={
+                            !scheduledDisabled
+                              ? 'hover:bg-sky-100/70 dark:hover:bg-sky-500/15'
+                              : ''
+                          }
+                        >
+                          <CalendarClock
+                            className={
+                              !scheduledDisabled
+                                ? 'h-3.5 w-3.5 text-sky-600 dark:text-sky-400'
+                                : 'h-3.5 w-3.5'
+                            }
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={disabled}
+                        onClick={() => onEdit(step.key)}
+                        aria-label={editManuallyLabel}
+                        title={editManuallyLabel}
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </Button>
+                      {recorded && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          disabled={disabled}
+                          onClick={() => onClear(step.key)}
+                          aria-label={clearLabel}
+                          title={clearLabel}
+                        >
+                          <Trash2
+                            className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400"
+                            aria-hidden="true"
+                          />
+                        </Button>
                       )}
                     </div>
                   </div>
