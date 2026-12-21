@@ -22,10 +22,64 @@ export interface WorkTimelineCardProps {
   nextStep: WorkEventKey | null;
   timeFormat: TimeFormat;
   disabled: boolean;
+  locked?: boolean;
+  submitting?: boolean;
   onRecordNow: (step: WorkEventKey) => void;
   onRecordScheduled: (step: WorkEventKey) => void;
   onEdit: (step: WorkEventKey) => void;
   onClear: (step: WorkEventKey) => void;
+}
+
+interface TimelineTooltipMessages {
+  dateLocked: string;
+  savingEntry: string;
+  scheduledAlreadyRecorded: string;
+  scheduledUnavailable: string;
+  recordScheduledAria: string;
+}
+
+function resolveRecordNowTooltip(
+  locked: boolean,
+  submitting: boolean,
+  outOfOrder: boolean,
+  outOfOrderTooltip: string,
+  recordNowLabel: string,
+  messages: Pick<TimelineTooltipMessages, 'dateLocked' | 'savingEntry'>,
+): string {
+  if (locked) return messages.dateLocked;
+
+  if (submitting) return messages.savingEntry;
+
+  if (outOfOrder) return outOfOrderTooltip;
+
+  return recordNowLabel;
+}
+
+function resolveScheduledStepTooltip(
+  recorded: boolean,
+  locked: boolean,
+  submitting: boolean,
+  outOfOrder: boolean,
+  formattedScheduledTime: string | null,
+  stepLabel: string,
+  outOfOrderTooltip: string,
+  messages: TimelineTooltipMessages,
+): string {
+  if (recorded) return interpolate(messages.scheduledAlreadyRecorded, { step: stepLabel });
+
+  if (locked) return messages.dateLocked;
+
+  if (submitting) return messages.savingEntry;
+
+  if (outOfOrder) return outOfOrderTooltip;
+
+  if (!formattedScheduledTime)
+    return interpolate(messages.scheduledUnavailable, { step: stepLabel });
+
+  return interpolate(messages.recordScheduledAria, {
+    step: stepLabel,
+    time: formattedScheduledTime,
+  });
 }
 
 export function WorkTimelineCard({
@@ -35,6 +89,8 @@ export function WorkTimelineCard({
   nextStep,
   timeFormat,
   disabled,
+  locked = false,
+  submitting = false,
   onRecordNow,
   onRecordScheduled,
   onEdit,
@@ -56,7 +112,7 @@ export function WorkTimelineCard({
         <div className="relative">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-4 right-[12%] left-[12%] hidden h-0.5 bg-slate-200 sm:block dark:bg-slate-800"
+            className="pointer-events-none absolute top-4 right-[12%] left-[12%] hidden h-0.5 bg-slate-200 xl:block dark:bg-slate-800"
           >
             <div
               className="h-full bg-sky-500 transition-all duration-500 dark:bg-sky-400"
@@ -72,7 +128,6 @@ export function WorkTimelineCard({
               const current = !recorded && nextStep === step.key;
               const outOfOrder = !recorded && !current;
               const requiredStep = nextStep ?? getPreviousWorkEvent(step.key);
-              const requiredStepLabel = requiredStep ? t.dashboard.steps[requiredStep] : '';
               const label = t.dashboard.steps[step.key];
               const formattedTime = formatDisplayTime(recordedValue, timeFormat);
               const scheduledTime = scheduledTimes[step.key];
@@ -80,23 +135,33 @@ export function WorkTimelineCard({
                 ? formatDisplayTime(scheduledTime, timeFormat)
                 : null;
               const recordNowLabel = interpolate(t.dashboard.card.recordNowAria, { step: label });
-              const outOfOrderTooltip = interpolate(t.dashboard.card.stepOrderRequired, {
-                previous: requiredStepLabel,
-                step: label,
-              });
-              const recordNowTooltip = outOfOrder ? outOfOrderTooltip : recordNowLabel;
-              const scheduledTooltip = recorded
-                ? interpolate(t.dashboard.card.scheduledAlreadyRecorded, { step: label })
-                : outOfOrder
-                  ? outOfOrderTooltip
-                  : formattedScheduledTime
-                    ? interpolate(t.dashboard.card.recordScheduledAria, {
-                        step: label,
-                        time: formattedScheduledTime,
-                      })
-                    : interpolate(t.dashboard.card.scheduledUnavailable, { step: label });
+              const outOfOrderTooltip = requiredStep
+                ? interpolate(t.dashboard.card.stepOrderRequired, {
+                    previous: t.dashboard.steps[requiredStep],
+                    step: label,
+                  })
+                : interpolate(t.dashboard.card.workdayAlreadyEnded, { step: label });
+              const recordNowTooltip = resolveRecordNowTooltip(
+                locked,
+                submitting,
+                outOfOrder,
+                outOfOrderTooltip,
+                recordNowLabel,
+                t.dashboard.card,
+              );
+              const scheduledTooltip = resolveScheduledStepTooltip(
+                recorded,
+                locked,
+                submitting,
+                outOfOrder,
+                formattedScheduledTime,
+                label,
+                outOfOrderTooltip,
+                t.dashboard.card,
+              );
               const scheduledDisabled =
-                disabled || recorded || outOfOrder || !formattedScheduledTime;
+                disabled || locked || submitting || recorded || outOfOrder || !formattedScheduledTime;
+              const actionDisabled = disabled || locked || submitting;
               const editManuallyLabel = interpolate(t.dashboard.card.editManuallyAria, {
                 step: label,
               });
@@ -164,9 +229,9 @@ export function WorkTimelineCard({
                           <Button
                             variant="ghost"
                             size="icon"
-                            disabled={disabled || outOfOrder}
+                            disabled={actionDisabled || outOfOrder}
                             onClick={() => onRecordNow(step.key)}
-                            aria-label={recordNowLabel}
+                            aria-label={locked || submitting || outOfOrder ? recordNowTooltip : recordNowLabel}
                           >
                             <Play className="h-3.5 w-3.5" aria-hidden="true" />
                           </Button>
@@ -198,7 +263,7 @@ export function WorkTimelineCard({
                       <Button
                         variant="ghost"
                         size="icon"
-                        disabled={disabled}
+                        disabled={actionDisabled}
                         onClick={() => onEdit(step.key)}
                         aria-label={editManuallyLabel}
                         title={editManuallyLabel}
@@ -209,7 +274,7 @@ export function WorkTimelineCard({
                         <Button
                           variant="ghost"
                           size="icon"
-                          disabled={disabled}
+                          disabled={actionDisabled}
                           onClick={() => onClear(step.key)}
                           aria-label={clearLabel}
                           title={clearLabel}

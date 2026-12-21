@@ -28,6 +28,36 @@ export interface LiveTimerCardProps {
 const RING_RADIUS = 70;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
+interface ScheduledTooltipMessages {
+  dateLocked: string;
+  savingEntry: string;
+  scheduledUnavailable: string;
+  recordScheduledAria: string;
+}
+
+function resolveScheduledTooltip(
+  nextStep: WorkEventKey | null,
+  nextStepLabel: string,
+  formattedScheduledTime: string | null,
+  locked: boolean,
+  submitting: boolean,
+  messages: ScheduledTooltipMessages,
+): string {
+  if (!nextStep) return '';
+
+  if (locked) return messages.dateLocked;
+
+  if (submitting) return messages.savingEntry;
+
+  if (!formattedScheduledTime)
+    return interpolate(messages.scheduledUnavailable, { step: nextStepLabel });
+
+  return interpolate(messages.recordScheduledAria, {
+    step: nextStepLabel,
+    time: formattedScheduledTime,
+  });
+}
+
 export function LiveTimerCard({
   workedMinutes,
   expectedDailyMinutes,
@@ -52,14 +82,14 @@ export function LiveTimerCard({
   const nextStepLabel = nextStep ? t.dashboard.steps[nextStep] : '';
   const formattedScheduledTime = scheduledTime ? formatDisplayTime(scheduledTime, timeFormat) : null;
   const scheduledDisabled = actionDisabled || !formattedScheduledTime;
-  const scheduledTooltip = nextStep
-    ? formattedScheduledTime
-      ? interpolate(t.dashboard.card.recordScheduledAria, {
-          step: nextStepLabel,
-          time: formattedScheduledTime,
-        })
-      : interpolate(t.dashboard.card.scheduledUnavailable, { step: nextStepLabel })
-    : '';
+  const scheduledTooltip = resolveScheduledTooltip(
+    nextStep,
+    nextStepLabel,
+    formattedScheduledTime,
+    locked,
+    submitting,
+    t.dashboard.card,
+  );
   const ringStrokeClass =
     phase === 'on_time_off'
       ? 'stroke-amber-500 dark:stroke-amber-400'
@@ -70,14 +100,14 @@ export function LiveTimerCard({
   return (
     <Card className="flex flex-col justify-between">
       <CardHeader className="flex flex-row items-center justify-between gap-2 border-b-0 pt-4 pb-1">
-        <CardTitle className="flex items-center gap-2 text-sm font-semibold">
-          <Clock className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+        <CardTitle className="flex min-w-0 items-center gap-2 text-sm leading-tight font-semibold">
+          <Clock className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" aria-hidden="true" />
           <span>{t.dashboard.timer.title}</span>
         </CardTitle>
 
         {locked && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-300">
-            <Lock className="h-3 w-3" aria-hidden="true" />
+          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 dark:border-slate-700 dark:bg-obsidian-800 dark:text-slate-300">
+            <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
             <span>{t.dashboard.timer.lockedBadge}</span>
           </span>
         )}
@@ -125,16 +155,16 @@ export function LiveTimerCard({
         </div>
 
         {nextStep ? (
-          <div className="flex w-full items-center justify-center gap-2">
+          <div className="flex w-full items-center justify-center gap-1.5">
             <Button
               variant="primary"
               size="sm"
               disabled={actionDisabled}
               loading={submitting}
               onClick={() => onQuickPunch(nextStep)}
-              className="flex-1"
+              className="h-8 min-w-0 flex-1 px-2.5"
             >
-              <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {!submitting && <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
               <span>{t.dashboard.timer.punchAction[nextStep]}</span>
             </Button>
 
@@ -144,6 +174,7 @@ export function LiveTimerCard({
               disabled={actionDisabled}
               onClick={() => onOpenManual(nextStep)}
               aria-label={interpolate(t.dashboard.timer.manualAriaLabel, { step: nextStepLabel })}
+              className="h-8 px-2.5"
             >
               <Edit3 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{t.dashboard.timer.manualButton}</span>
