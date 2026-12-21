@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { LoadingSpinner } from '@/components/ui';
+import { readHasLoggedInBefore } from '@/utils/authStorage';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
 import { AdminPage } from '@/pages/AdminPage';
@@ -44,11 +45,19 @@ function isStandalonePwa(): boolean {
   return standaloneMedia || iosStandalone;
 }
 
+function shouldShowLanding(state: unknown): boolean {
+  if (!state || typeof state !== 'object') return false;
+
+  return (state as { showLanding?: unknown }).showLanding === true;
+}
+
 function RootRouteView() {
   const { user, loading } = useAuth();
   const { t } = useI18n();
+  const location = useLocation();
+  const returningUser = readHasLoggedInBefore();
 
-  if (loading && isStandalonePwa())
+  if (loading && (isStandalonePwa() || returningUser))
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 px-4 text-slate-700 dark:bg-obsidian-950 dark:text-slate-300">
         <LoadingSpinner size="lg" label={t.auth.session.loadingUser} />
@@ -57,6 +66,8 @@ function RootRouteView() {
     );
 
   if (user) return <Navigate to="/tracking" replace />;
+
+  if (returningUser && !shouldShowLanding(location.state)) return <Navigate to="/login" replace />;
 
   return <LandingPage />;
 }

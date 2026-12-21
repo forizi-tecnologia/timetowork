@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { LoadingSpinner } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useI18n } from '@/hooks/useI18n';
@@ -8,9 +8,20 @@ export interface PublicOnlyRouteProps {
   children: ReactNode;
 }
 
+function getSafeRedirectTarget(state: unknown): string {
+  if (!state || typeof state !== 'object') return '/tracking';
+
+  const from = (state as { from?: unknown }).from;
+
+  if (typeof from === 'string' && from.startsWith('/') && !from.startsWith('//')) return from;
+
+  return '/tracking';
+}
+
 export function PublicOnlyRoute({ children }: PublicOnlyRouteProps) {
   const { user, loading } = useAuth();
   const { t } = useI18n();
+  const location = useLocation();
 
   if (loading)
     return (
@@ -20,7 +31,7 @@ export function PublicOnlyRoute({ children }: PublicOnlyRouteProps) {
       </div>
     );
 
-  if (user) return <Navigate to="/tracking" replace />;
+  if (user) return <Navigate to={getSafeRedirectTarget(location.state)} replace />;
 
   return <>{children}</>;
 }
