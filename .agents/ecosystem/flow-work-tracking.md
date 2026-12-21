@@ -49,6 +49,10 @@ Validation checks applied on creation and manual editing (only comparing events 
 ## One-Click & Manual Workflows
 
 - **One-click tracking**: Registers the next pending event (`Start -> Lunch -> Return -> End`) with the current timestamp (rounded or exact per backend clock), subject to all chronological and minimum lunch rules.
+- **Scheduled one-click tracking (`CalendarClock`)**: Available both in `WorkTimelineCard` (per step) and in `LiveTimerCard` (next pending step beside `Manual`) via `resolveScheduledStepTime` / `getScheduledLunchDurationMinutes` (`frontend/src/utils/timeTracking.ts`), reusing `PUT /api/sessions/:workDate`:
+  - `Start` records `WorkSchedule.expectedStartTime`; `Lunch` records `WorkSchedule.expectedLunchStart`; `End` records fixed `WorkSchedule.expectedEndTime`.
+  - `Return` calculates `events.lunch + max(expectedLunchEnd - expectedLunchStart, minLunchMinutes)` (falling back to `minLunchMinutes` when the lunch window is unset/invalid, returning `null` if it would cross midnight).
+  - Strictly enforces chronological order (out-of-order steps and `Play` icons on non-current steps are disabled with explanatory tooltips); already-recorded steps stay visible and disabled with tooltip until cleared (`Trash2`), which re-enables the button.
 - **Manual entry / edit**: Allows setting or correcting any timestamp for a workday; validates all chronological constraints and time-off boundaries before persisting.
 - **Localization & Error Codes**: All UI labels, validation messages, and backend `SESSION_*` error codes render in `en-US` and `pt-BR` via `I18nContext`.
 - **Feedback**: `"Time entry saved."` / `"Work session updated."` (and localized equivalents in `pt-BR`).
