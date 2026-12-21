@@ -27,6 +27,7 @@ import { reportService } from '@/services/reportService';
 import type { MonthlyReportDayDto, MonthlyReportDto } from '@/types/work';
 import { downloadHtmlReport, generateMonthlyHtmlReport } from '@/utils/htmlReportGenerator';
 import {
+  diffEpochMinutesFromIso,
   formatDayBalance,
   formatMonthTitle,
   formatOptionalDuration,
@@ -38,7 +39,7 @@ import {
   ZERO_DURATION_DISPLAY,
   type BalanceTone,
 } from '@/utils/reportFormatting';
-import { formatDisplayTime, formatDuration, isoToLocalHHMM, toMinutes } from '@/utils/timeTracking';
+import { formatDisplayTime, formatDuration, isoToLocalHHMM } from '@/utils/timeTracking';
 
 const YEAR_MONTH_REGEX = /^\d{4}-\d{2}$/;
 
@@ -50,14 +51,11 @@ const BALANCE_TONE_CLASSES: Record<BalanceTone, string> = {
 };
 
 function getTimeOffDurationLabel(startIso: string, endIso: string): string {
-  const startHHMM = isoToLocalHHMM(startIso);
-  const endHHMM = isoToLocalHHMM(endIso);
-  const startMin = startHHMM ? toMinutes(startHHMM) : -1;
-  const endMin = endHHMM ? toMinutes(endHHMM) : -1;
+  const durationMinutes = diffEpochMinutesFromIso(startIso, endIso);
 
-  if (startMin === -1 || endMin === -1 || endMin <= startMin) return ZERO_DURATION_DISPLAY;
+  if (durationMinutes <= 0) return ZERO_DURATION_DISPLAY;
 
-  return formatDuration(endMin - startMin);
+  return formatDuration(durationMinutes);
 }
 
 function getNetBalanceTone(netMinutes: number): BalanceTone {
@@ -172,7 +170,7 @@ export function ReportsPage() {
   const monthTitle = formatMonthTitle(report?.month ?? selectedMonth, locale);
   const days = report?.days ?? [];
   const summary = report?.summary;
-  const hasDays = days.length > 0;
+  const daysAvailable = days.length > 0;
   const dailyAverageMinutes = summary ? getDailyAverageMinutes(summary) : null;
   const netBalanceTone = summary ? getNetBalanceTone(summary.netMinutes) : 'neutral';
 
@@ -529,7 +527,7 @@ export function ReportsPage() {
             size="md"
             className="h-10 w-10 shrink-0 px-0 sm:w-auto sm:px-4"
             loading={generating}
-            disabled={loading || !report || !hasDays}
+            disabled={loading || !report || !daysAvailable}
             onClick={handleGenerateHtmlReport}
             aria-label={t.reports.generateHtmlButton}
             title={t.reports.generateHtmlButton}
@@ -596,7 +594,7 @@ export function ReportsPage() {
         </Card>
       )}
 
-      {!loading && report && !hasDays && (
+      {!loading && report && !daysAvailable && (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <CalendarX2 className="h-10 w-10 text-slate-400 dark:text-slate-500" aria-hidden="true" />
@@ -616,7 +614,7 @@ export function ReportsPage() {
         </Card>
       )}
 
-      {report && hasDays && summary && (
+      {report && daysAvailable && summary && (
         <Card>
           <CardHeader>
             <CardTitle>
@@ -628,13 +626,41 @@ export function ReportsPage() {
             <div className="divide-y divide-slate-100 md:hidden dark:divide-slate-800/80">
               {days.map(renderDayCard)}
 
-              <div className="flex items-center justify-between gap-3 bg-slate-50/90 px-4 py-3 text-sm font-semibold text-slate-900 dark:bg-obsidian-950/80 dark:text-slate-100">
-                <span>{t.reports.table.totals}</span>
-                <div className="flex items-baseline gap-2.5 tabular-nums">
-                  <span>{formatDuration(summary.totalWorkedMinutes)}</span>
-                  <span className={BALANCE_TONE_CLASSES[netBalanceTone]}>
-                    {formatSignedBalance(summary.netMinutes)}
-                  </span>
+              <div className="space-y-2.5 bg-slate-50/90 px-4 py-3 text-sm text-slate-900 dark:bg-obsidian-950/80 dark:text-slate-100">
+                <div className="flex items-center justify-between gap-3 font-semibold">
+                  <span>{t.reports.table.totals}</span>
+                  <div className="flex items-baseline gap-2.5 tabular-nums">
+                    <span>{formatDuration(summary.totalWorkedMinutes)}</span>
+                    <span className={BALANCE_TONE_CLASSES[netBalanceTone]}>
+                      {formatSignedBalance(summary.netMinutes)}
+                    </span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-slate-600 tabular-nums dark:text-slate-400">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{t.reports.table.morning}</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {formatDuration(summary.totalMorningMinutes)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{t.reports.table.lunchBreak}</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {formatDuration(summary.totalLunchMinutes)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{t.reports.table.afternoon}</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {formatDuration(summary.totalAfternoonMinutes)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>{t.reports.table.timeOff}</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {formatDuration(summary.totalTimeOffMinutes)}
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>

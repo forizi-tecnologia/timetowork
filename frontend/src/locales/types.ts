@@ -368,6 +368,9 @@ export interface TranslationSchema {
       scheduledAlreadyRecorded: string;
       scheduledUnavailable: string;
       stepOrderRequired: string;
+      workdayAlreadyEnded: string;
+      dateLocked: string;
+      savingEntry: string;
       editManuallyAria: string;
       clearAria: string;
     };

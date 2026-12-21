@@ -93,6 +93,75 @@ export const TimelineScheduledStates: Story = {
   ),
 };
 
+export const TimelineSubmittingState: Story = {
+  render: () => (
+    <div className="grid max-w-6xl gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <LiveTimerCard
+        workedMinutes={240}
+        expectedDailyMinutes={480}
+        progressPercent={50}
+        phase="on_lunch"
+        nextStep="return"
+        scheduledTime="13:31"
+        timeFormat="24h"
+        locked={false}
+        submitting={true}
+        onQuickPunch={() => undefined}
+        onRecordScheduled={() => undefined}
+        onOpenManual={() => undefined}
+      />
+
+      <WorkTimelineCard
+        steps={TIMELINE_STEPS}
+        events={{ start: '08:00', lunch: '12:31', return: null, end: null }}
+        scheduledTimes={{ start: '08:00', lunch: '12:00', return: '13:31', end: '18:00' }}
+        nextStep="return"
+        timeFormat="24h"
+        disabled={true}
+        submitting={true}
+        onRecordNow={() => undefined}
+        onRecordScheduled={() => undefined}
+        onEdit={() => undefined}
+        onClear={() => undefined}
+      />
+    </div>
+  ),
+};
+
+export const TimelineLockedAndPartialEnd: Story = {
+  render: () => (
+    <div className="grid max-w-6xl gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+      <LiveTimerCard
+        workedMinutes={0}
+        expectedDailyMinutes={480}
+        progressPercent={0}
+        phase="not_started"
+        nextStep="start"
+        scheduledTime="08:00"
+        timeFormat="24h"
+        locked={true}
+        submitting={false}
+        onQuickPunch={() => undefined}
+        onRecordScheduled={() => undefined}
+        onOpenManual={() => undefined}
+      />
+
+      <WorkTimelineCard
+        steps={TIMELINE_STEPS}
+        events={{ start: null, lunch: null, return: null, end: '17:00' }}
+        scheduledTimes={{ start: '08:00', lunch: '12:00', return: null, end: '17:00' }}
+        nextStep={null}
+        timeFormat="24h"
+        disabled={false}
+        onRecordNow={() => undefined}
+        onRecordScheduled={() => undefined}
+        onEdit={() => undefined}
+        onClear={() => undefined}
+      />
+    </div>
+  ),
+};
+
 function TimeOffExpandedDemo() {
   const [startInput, setStartInput] = useState('15:00');
   const [endInput, setEndInput] = useState('15:15');

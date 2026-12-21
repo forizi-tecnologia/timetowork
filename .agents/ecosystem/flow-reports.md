@@ -17,8 +17,9 @@ For a given `WorkSession` and `WorkSchedule`:
 5. **Expected vs Actual Difference (`varianceMinutes`)**:
    - `totalWorkedMinutes - expectedDailyMinutes`
    - Positive (`+N min`) indicates overtime; negative (`-N min`) indicates remaining/deficit time.
-6. **Minute-Truncated Precision (`toEpochMinutes` / `diffEpochMinutes`)**:
+6. **Minute-Truncated Precision (`toEpochMinutes` / `diffEpochMinutes` / `diffEpochMinutesFromIso`)**:
    - Backend duration calculations (`ReportsService` and `WorkSessionService.getMonthlyBalance`) truncate each timestamp to whole epoch minutes (`Math.floor(timestampMs / 60_000)`) before subtracting, keeping daily/monthly metrics aligned with displayed `HH:MM` timestamps and frontend `calculateDailySummary`.
+   - Frontend `ReportsPage` and `htmlReportGenerator` reuse `diffEpochMinutesFromIso` (`frontend/src/utils/reportFormatting.ts`, strict ISO-8601 with offset) to compute `TimeOff` durations identically to the backend, including cross-midnight intervals.
 
 ## Period / Summary Reports & Monthly Balance
 
@@ -34,7 +35,7 @@ For a given `WorkSession` and `WorkSchedule`:
   - Generates a self-contained `.html` file (`timetowork-report-YYYY-MM.html`) with inline CSS and vanilla JS (theme toggle, print/PDF styles, search & status filters, sortable table, daily worked-vs-expected chart, expandable day details) with full HTML/JSON escaping against XSS.
 - **Monthly Report (`GET /api/reports/monthly?month=YYYY-MM`)**:
   - Returns `MonthlyReportDto` (`month`, `schedule`, `summary`, `days`) for the authenticated user (`req.userId`).
-  - `summary` aggregates `completedDays`, `recordedDays`, `totalMorningMinutes`, `totalLunchMinutes`, `totalAfternoonMinutes`, `totalTimeOffMinutes`, `totalWorkedMinutes`, `totalExpectedMinutes`, `netMinutes`, `extraMinutes`, and `owedMinutes`.
+  - `summary` aggregates `completedDays`, `recordedDays` (all sessions), and completed-day totals (`totalMorningMinutes`, `totalLunchMinutes`, `totalAfternoonMinutes`, `totalTimeOffMinutes`, `totalWorkedMinutes`, `totalExpectedMinutes`, `netMinutes`, `extraMinutes`, and `owedMinutes`). Partial days remain visible individually in `days` without skewing monthly totals.
   - `days` lists each recorded day in chronological order with formatted metrics (`morningMinutes`, `lunchMinutes`, `afternoonMinutes`, `timeOffMinutes`, `workedMinutes`, `expectedMinutes`, `varianceMinutes`, `extraMinutes`, `owedMinutes`, `completed`, `isWorkingDay`, `notes`, `timeOffs`).
 - **Frontend Monthly Reports & Pure HTML Report Generator**:
   - `frontend/src/services/reportService.ts` fetches `GET /api/reports/monthly?month=YYYY-MM`.

@@ -191,10 +191,10 @@ describe('Reports routes', () => {
     expect(res.body.summary).toEqual({
       completedDays: 3,
       recordedDays: 4,
-      totalMorningMinutes: 655,
+      totalMorningMinutes: 460,
       totalLunchMinutes: 120,
       totalAfternoonMinutes: 520,
-      totalTimeOffMinutes: 45,
+      totalTimeOffMinutes: 30,
       totalWorkedMinutes: 1100,
       totalExpectedMinutes: 960,
       netMinutes: 150,
