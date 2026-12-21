@@ -260,6 +260,7 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(screen.getByTestId('google-signin-button')).toBeInTheDocument();
       expect(screen.getByText('or')).toBeInTheDocument();
+      expect(gsiCallback).not.toBeNull();
     });
 
     // First failure reports localized error immediately and refreshes nonce
