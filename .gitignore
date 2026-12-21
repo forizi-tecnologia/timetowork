@@ -156,15 +156,16 @@ vite.config.ts.timestamp-*
 .nx/workspace-data
 .nx/migrate-runs
 
-# >>> ai-framework (generated — do not edit)
-.agents/.ai-framework-manifest.json
-.agents/hooks.json
-.agents/hooks/
-.agents/rules/fw-*.md
-# <<< ai-framework
 
 # Playwright E2E
 e2e/.auth/
 e2e/.env.e2e
 e2e/playwright-report/
 e2e/test-results/
+
+# >>> ai-framework (generated — do not edit)
+.agents/.ai-framework-manifest.json
+.agents/hooks.json
+.agents/hooks/
+.agents/rules/fw-*.md
+# <<< ai-framework
