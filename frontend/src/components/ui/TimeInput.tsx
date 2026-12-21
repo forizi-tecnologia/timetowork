@@ -51,9 +51,30 @@ const HOUR_PLACEHOLDER_BY_FORMAT: Record<TimeFormat, string> = {
   '12h': 'hh',
 };
 
-function clampAndPad(raw: string, min: number, max: number): string {
-  const clamped = Math.min(max, Math.max(min, Number(raw)));
-  return String(clamped).padStart(2, '0');
+function normalizeHourForFormat(
+  rawHour: string,
+  currentPeriod: Period,
+  timeFormat: TimeFormat,
+): { hour: string; period: Period } | null {
+  const num = Number(rawHour);
+
+  if (Number.isNaN(num)) return null;
+
+  if (timeFormat === '24h') {
+    if (num < 0 || num > MAX_HOUR_24) return null;
+
+    return { hour: String(num).padStart(2, '0'), period: currentPeriod };
+  }
+
+  if (num === 0) return { hour: String(NOON_HOUR), period: 'AM' };
+
+  if (num >= MIN_HOUR_12 && num <= NOON_HOUR)
+    return { hour: String(num).padStart(2, '0'), period: currentPeriod };
+
+  if (num > NOON_HOUR && num <= MAX_HOUR_24)
+    return { hour: String(num - NOON_HOUR).padStart(2, '0'), period: 'PM' };
+
+  return null;
 }
 
 function parseValueToDraft(value: string, timeFormat: TimeFormat): ParsedDraft {
@@ -132,11 +153,19 @@ export function TimeInput({
   const minuteInputRef = useRef<HTMLInputElement>(null);
   const pointerFocusingRef = useRef(false);
   const suppressNextMouseUpRef = useRef(false);
+  const clearedLocallyRef = useRef(false);
 
   const [draft, setDraft] = useState<ParsedDraft>(() => parseValueToDraft(value, timeFormat));
   const draftRef = useRef<ParsedDraft>(draft);
 
   useEffect(() => {
+    if (!value && clearedLocallyRef.current) {
+      clearedLocallyRef.current = false;
+      return;
+    }
+
+    clearedLocallyRef.current = false;
+
     const currentComposed = compose24HourValue(
       draftRef.current.hour,
       draftRef.current.minute,
@@ -172,7 +201,7 @@ export function TimeInput({
   const helperId = `${baseId}-helper`;
   const describedBy = error ? errorId : helperText ? helperId : undefined;
   const showHelper = !error && Boolean(helperText);
-  const isTwelveHour = timeFormat === '12h';
+  const twelveHourMode = timeFormat === '12h';
 
   const borderClass = error
     ? 'border-rose-500 focus-within:border-rose-500 focus-within:ring-rose-500/30'
@@ -194,13 +223,16 @@ export function TimeInput({
       );
 
       if (composed !== null) {
+        clearedLocallyRef.current = false;
         onChange(composed);
         return;
       }
     }
 
-    if (nextDraft.hour === '' && nextDraft.minute === '' && value !== '')
+    if ((nextDraft.hour === '' || nextDraft.minute === '') && value !== '') {
+      clearedLocallyRef.current = nextDraft.hour !== '' || nextDraft.minute !== '';
       onChange('');
+    }
   }
 
   function handleHourChange(event: ChangeEvent<HTMLInputElement>): void {
@@ -214,7 +246,30 @@ export function TimeInput({
       return;
     }
 
-    const digits = raw.replace(/\D/g, '').slice(0, 2);
+    const digits = raw.replace(/\D/g, '');
+
+    if (digits.length === 3) {
+      const nextHour = `0${digits[0]}`;
+      const nextMinute = digits.slice(1, 3);
+      commitDraft({ ...draftRef.current, hour: nextHour, minute: nextMinute });
+      queueMicrotask(() => {
+        minuteInputRef.current?.focus();
+        minuteInputRef.current?.select();
+      });
+      return;
+    }
+
+    if (digits.length >= 4) {
+      const nextHour = digits.slice(0, 2);
+      const nextMinute = digits.slice(2, 4);
+      commitDraft({ ...draftRef.current, hour: nextHour, minute: nextMinute });
+      queueMicrotask(() => {
+        minuteInputRef.current?.focus();
+        minuteInputRef.current?.select();
+      });
+      return;
+    }
+
     commitDraft({ ...draftRef.current, hour: digits });
 
     if (digits.length === 2)
@@ -265,32 +320,52 @@ export function TimeInput({
 
     if (!current) return;
 
-    const { min, max } = HOUR_RANGE_BY_FORMAT[timeFormat];
-    const padded = clampAndPad(current, min, max);
-    commitDraft({ ...draftRef.current, hour: padded }, true);
+    const normalized = normalizeHourForFormat(current, draftRef.current.period, timeFormat);
+
+    if (!normalized) {
+      clearedLocallyRef.current = true;
+      if (value !== '') onChange('');
+      return;
+    }
+
+    commitDraft({ ...draftRef.current, hour: normalized.hour, period: normalized.period }, true);
   }
 
   function handleMinuteBlur(event: FocusEvent<HTMLInputElement>): void {
     pointerFocusingRef.current = false;
     suppressNextMouseUpRef.current = false;
     const current = event.target.value.replace(/\D/g, '').slice(0, 2);
-    const { min, max } = HOUR_RANGE_BY_FORMAT[timeFormat];
 
     if (!current) {
       if (draftRef.current.hour.length > 0 && event.relatedTarget !== hourInputRef.current) {
-        const paddedHour = clampAndPad(draftRef.current.hour, min, max);
-        commitDraft({ ...draftRef.current, hour: paddedHour, minute: '00' }, true);
+        const normalized = normalizeHourForFormat(
+          draftRef.current.hour,
+          draftRef.current.period,
+          timeFormat,
+        );
+
+        if (!normalized) return;
+
+        commitDraft(
+          { ...draftRef.current, hour: normalized.hour, minute: '00', period: normalized.period },
+          true,
+        );
       }
 
       return;
     }
 
-    const paddedHour =
+    const normalized =
       draftRef.current.hour.length > 0
-        ? clampAndPad(draftRef.current.hour, min, max)
-        : draftRef.current.hour;
-    const paddedMinute = clampAndPad(current, 0, MAX_MINUTE);
-    commitDraft({ ...draftRef.current, hour: paddedHour, minute: paddedMinute }, true);
+        ? normalizeHourForFormat(draftRef.current.hour, draftRef.current.period, timeFormat)
+        : null;
+    const nextHour = normalized ? normalized.hour : draftRef.current.hour;
+    const nextPeriod = normalized ? normalized.period : draftRef.current.period;
+    const paddedMinute = String(Math.min(MAX_MINUTE, Math.max(0, Number(current)))).padStart(2, '0');
+    commitDraft(
+      { ...draftRef.current, hour: nextHour, minute: paddedMinute, period: nextPeriod },
+      true,
+    );
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
@@ -313,18 +388,23 @@ export function TimeInput({
 
     if (hour.length === 2 && minute.length === 2) return;
 
-    const { min, max } = HOUR_RANGE_BY_FORMAT[timeFormat];
-    const normalizedHour = clampAndPad(hour, min, max);
-    const normalizedMinute = minute === '' ? '00' : clampAndPad(minute, 0, MAX_MINUTE);
+    const normalized = normalizeHourForFormat(hour, period, timeFormat);
+
+    if (!normalized) return;
+
+    const normalizedMinute =
+      minute === ''
+        ? '00'
+        : String(Math.min(MAX_MINUTE, Math.max(0, Number(minute)))).padStart(2, '0');
     const form = event.currentTarget.form;
 
     if (form) event.preventDefault();
 
     commitDraft(
       {
-        hour: normalizedHour,
+        hour: normalized.hour,
         minute: normalizedMinute,
-        period,
+        period: normalized.period,
       },
       true,
     );
@@ -404,7 +484,7 @@ export function TimeInput({
           />
         </div>
 
-        {isTwelveHour ? (
+        {twelveHourMode ? (
           <div
             role="group"
             aria-label={`${label} period`}

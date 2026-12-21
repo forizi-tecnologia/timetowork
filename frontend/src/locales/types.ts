@@ -382,6 +382,7 @@ export interface TranslationSchema {
       title: string;
       message: string;
       timeOffEntriesLabel: string;
+      snackBreakEntriesLabel: string;
       andConnector: string;
     };
     notifications: {

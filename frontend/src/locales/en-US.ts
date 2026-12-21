@@ -513,6 +513,7 @@ export const enUS: TranslationSchema = {
       title: 'Clear {step} time',
       message: 'Clearing {step} will also delete {cascade}. Do you want to continue?',
       timeOffEntriesLabel: 'Time Off entries',
+      snackBreakEntriesLabel: 'snack break entries',
       andConnector: 'and',
     },
     notifications: {
